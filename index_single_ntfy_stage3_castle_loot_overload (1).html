@@ -1764,8 +1764,7 @@ function fmtDate(d){const x=new Date(d),p=n=>(n<10?'0':'')+n;return x.getFullYea
 var MANUAL_LAUNCH_SHOWN=false;
 var ACC_CHECKED=false;
 function newsShow(){
-  // Palcade player saves replace the imported GitHub account requirement.
-  if(!pcStorage.getItem('shizuku_nick')){newsShowCore();return}
+  if(!pcStorage.getItem('shizuku_nick')){showNick(()=>newsShow());return}
   // 起動ごとに、アカウントがGitHubに残っているかを確認する（消えていたらサインイン画面へ）
   if(!ACC_CHECKED&&RT.state&&RT.state!=='err'&&pcStorage.getItem('shizuku_nick')){
     ACC_CHECKED=true;

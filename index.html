@@ -170,7 +170,7 @@ body[data-screen="start"] #pad,body[data-screen="start"] #gear{visibility:hidden
 #startup-gate span{font-family:'DotGothic16','Hiragino Sans',sans-serif;font-size:clamp(16px,4.5vw,26px);font-weight:700;letter-spacing:.04em;line-height:1.6}
 #startup-gate[hidden]{display:none!important}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet"></head><body>
-<div id="startup-gate" role="button" tabindex="0" aria-label="タップしてゲームスタート"><span>タップしてゲームスタート！</span></div>
+<div id="startup-gate" role="button" tabindex="0" aria-label="この画面から進まない場合は再読み込みしてください"><span>この画面から進まない場合は再読み込み（リセット）を行って下さい（今後原因が分かり次第修整します。ご迷惑おかけして申し訳ありません。）</span></div>
 <div id="wrap"><canvas id="c" width="1592" height="896"></canvas><div id="crt-lines"></div><canvas id="txl"></canvas>
 <button id="gear" aria-label="設定">SET</button>
 <div id="menu"><button id="m-start" type="button">ゲームスタート</button><button id="m-make" type="button">ステージを作る</button><button id="m-play" type="button">作ったゲームをプレイ</button></div>
@@ -2278,7 +2278,7 @@ function draw(){
     X.fillStyle='#000';X.fillRect(0,0,VW,VH);
     X.save();X.textAlign='center';X.textBaseline='middle';
     X.font='bold 13px "DotGothic16",sans-serif';X.fillStyle='#fff';
-    X.fillText('タップしてゲームスタート！',VW/2,VH/2);
+    ['この画面から進まない場合は','再読み込み（リセット）を行って下さい','（今後原因が分かり次第修整します。','ご迷惑おかけして申し訳ありません。）'].forEach((line,i)=>X.fillText(line,VW/2,VH/2+(i-1.5)*22));
     X.restore();return;
   }
   if(st=='slot'){X.fillStyle='#0a0a2c';X.fillRect(0,0,VW,VH);X.save();X.translate((VW-256)/2,0);drawSlot();X.restore();return}

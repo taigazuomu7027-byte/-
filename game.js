@@ -1,5 +1,5 @@
 const C=document.getElementById('c');let X=C.getContext('2d');
-let S=4;const AS=4;/* 元のドット絵の拡大率（表示サイズ用・固定） */const T=16,H=14,VH=224,VER='V13.0';/* ★更新ルール：HTMLを更新するたびに、このVERを+0.1する（V3.2→V3.3→V3.4…）。タイトル画面右下に表示される */let VW=398,NT=26,ratio='16:9',setOpen=0,W=190,GOAL=182;
+let S=4;const AS=4;/* 元のドット絵の拡大率（表示サイズ用・固定） */const T=16,H=14,VH=224,VER='V13.1';/* ★更新ルール：HTMLを更新するたびに、このVERを+0.1する（V3.2→V3.3→V3.4…）。タイトル画面右下に表示される */let VW=398,NT=26,ratio='16:9',setOpen=0,W=190,GOAL=182;
 const SPD=[.95,1.1,1.25,1.35],JMP=[1,1,1,1.08],CPU=['Core i5 6th Gen','Core i5 8th Gen','Core i7 8th Gen','Ryzen 9 9950X'];
 const PW=12,PH=30,CH=20,SW=176,SH=144,SCV=[100,200,400,500,800,1000,2000,4000,5000,8000],TL={1:400,2:300,3:360,4:360,5:360,6:360};
 const JF='"Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,sans-serif';
@@ -1680,53 +1680,81 @@ function popBox(title,w){
   return {ov:ov,box:box,body:body,close:close};
 }
 function cleanNick(t){return String(t||'').replace(/☆/g,'').trim()}
+function updateAccountGreeting(){
+  const el=document.getElementById('account-greeting');if(!el)return;
+  const n=cleanNick(localStorage.getItem('shizuku_nick'));
+  if(!n){el.textContent='';el.dataset.active='false';return}
+  const h=new Date().getHours();
+  const hello=h>=5&&h<11?'おはようございます':h>=11&&h<18?'こんにちは':h>=18&&h<22?'こんばんは':'おやすみなさい';
+  el.textContent=hello+'、'+n+'さん！';el.dataset.active='true';
+}
 function showNick(done){
   NEWS_OPEN=true;
-  const p=popBox('サインイン',{onClose:()=>{}});
-  p.body.innerHTML='';
+  const p=popBox('Gemini',{onClose:()=>{}});
   p.box.querySelector('button').style.display='none';
-  const msg=document.createElement('div');msg.style.cssText='color:#aaa;font-size:12px;margin-bottom:8px';
-  msg.textContent='ランキングに表示される名前です（1〜10文字）。このニックネームは常に存在します。';
-  const inp=document.createElement('input');inp.type='text';inp.maxLength=10;inp.placeholder='ニックネーム';
-  inp.style.cssText='width:100%;box-sizing:border-box;font:16px sans-serif;padding:10px;border-radius:8px;border:2px solid #666;background:#000;color:#fff';
-  const pw=document.createElement('input');pw.type='password';pw.placeholder='パスワード（4文字以上）';pw.maxLength=30;
-  pw.style.cssText=inp.style.cssText;pw.style.marginTop='8px';
-  const err=document.createElement('div');err.style.cssText='color:#ff6b6b;font-size:12px;min-height:1.4em;margin-top:6px';
-  const row=document.createElement('div');row.style.cssText='display:flex;gap:10px;margin-top:10px';
-  const bnew=document.createElement('button');bnew.type='button';bnew.textContent='新規登録';
-  const blog=document.createElement('button');blog.type='button';blog.textContent='ログインする';
-  [bnew,blog].forEach(b=>b.style.cssText='flex:1;font:bold 15px sans-serif;padding:10px 6px;border:2px solid #ffd84a;border-radius:8px;background:#000;color:#ffd84a;cursor:pointer');
-  row.append(bnew,blog);
-  p.body.append(msg,inp,pw,err,row);
-  function finish(){p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
-  async function go(mode){
-    const n=cleanNick(inp.value),pass=pw.value;
-    if(!n){err.textContent='ニックネームを入力してください';return}
-    if(pass.length<4){err.textContent='パスワードは4文字以上にしてください';return}
-    bnew.disabled=true;blog.disabled=true;err.textContent='確認中…';
-    const enable=()=>{bnew.disabled=false;blog.disabled=false};
-    const h=await hashPass(n,pass);
-    if(RT.state!=='ok'&&RT.state!=='none'){
-      try{if(RT.busy&&RT.promise)await RT.promise;else await rtFetch()}catch(e){}
+  p.body.innerHTML='<div id="gm-auth-loader"><svg class="gm-auth-star" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gmAuthG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 18.5 7.5 14 2 14C9.5 14 12 9.5 12 2Z" fill="url(#gmAuthG)"/></svg><div class="gm-auth-loading-title">Gemini</div><div class="gm-auth-loading-copy">サインイン画面を準備しています</div><div class="gm-auth-loading-track"><i></i></div></div>';
+  setTimeout(()=>{
+    if(!p.ov.isConnected)return;
+    const title=p.box.querySelector('.gm-sparkle')?.parentElement?.querySelector('span');
+    if(title)title.textContent='サインイン';
+    p.body.innerHTML='';
+    const reply=document.createElement('div');reply.className='gm-auth-reply';
+    const icon=document.createElement('span');icon.className='gm-auth-reply-star';icon.textContent='✦';
+    const text=document.createElement('span');text.textContent='ニックネームを決めて、ログイン方法を選んでください。';
+    reply.append(icon,text);
+    const inp=document.createElement('input');inp.type='text';inp.maxLength=10;inp.placeholder='ニックネーム';inp.autocomplete='nickname';inp.className='gm-auth-input';
+    const pw=document.createElement('input');pw.type='password';pw.placeholder='パスワード（4文字以上）';pw.maxLength=30;pw.autocomplete='current-password';pw.className='gm-auth-input';pw.style.marginTop='8px';
+    const err=document.createElement('div');err.className='gm-auth-error';err.setAttribute('aria-live','polite');
+    const row=document.createElement('div');row.className='gm-auth-row';
+    const bnew=document.createElement('button');bnew.type='button';bnew.textContent='新規登録';bnew.className='gm-auth-manual';
+    const blog=document.createElement('button');blog.type='button';blog.textContent='ログインする';blog.className='gm-auth-manual';
+    row.append(bnew,blog);
+    const bpal=document.createElement('button');bpal.type='button';bpal.textContent='Palcadeでログイン';bpal.className='gm-auth-palcade';
+    const hint=document.createElement('div');hint.className='gm-auth-hint';hint.textContent='Palcadeログインは名前だけで登録できます';
+    p.body.append(reply,inp,pw,err,row,bpal,hint);
+    function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
+    async function go(mode){
+      const n=cleanNick(inp.value),pass=mode==='palcade'?'0000':pw.value;
+      if(!n){err.textContent='ニックネームを入力してください';inp.focus();return}
+      if(mode!=='palcade'&&pass.length<4){err.textContent='パスワードは4文字以上にしてください';pw.focus();return}
+      bnew.disabled=true;blog.disabled=true;bpal.disabled=true;err.textContent='確認中…';
+      const enable=()=>{bnew.disabled=false;blog.disabled=false;bpal.disabled=false};
+      const h=await hashPass(n,pass);
+      if(RT.state!=='ok'&&RT.state!=='none'){
+        try{if(RT.busy&&RT.promise)await RT.promise;else await rtFetch()}catch(e){}
+      }
+      if(RT.state==='err'){
+        err.textContent='アカウント一覧を取得できませんでした。通信を確認して、もう一度お試しください';enable();return;
+      }
+      const a=accFind(n);
+      if(mode==='new'||mode==='palcade'){
+        if(a){
+          if(mode==='palcade'&&a.h===h){accRestore(a);finish();return}
+          err.textContent=mode==='palcade'?'この名前は登録済みです。パスワードを使ってログインしてください':'そのニックネームは使われています';enable();return;
+        }
+        ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(n,h,curProg())})})
+          .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+          .then(c=>{try{localStorage.setItem('shizuku_nick',n);localStorage.setItem('shizuku_accid',String(c.id));localStorage.setItem('shizuku_acc_h',h);localStorage.setItem('shizuku_acc_last',JSON.stringify(curProg()))}catch(e){}RT.accounts.push({id:c.id,n:n,h:h,prog:curProg()});finish()})
+          .catch(e=>{err.textContent='登録できませんでした（'+(e&&e.message?e.message:e)+'）';enable()});
+      }else{
+        if(!a){err.textContent='アカウントが見つかりません。新規登録してください';enable();return}
+        if(a.h!==h){err.textContent='パスワードが違います';enable();return}
+        accRestore(a);finish();
+      }
     }
-    if(RT.state==='err'){
-      err.textContent='アカウント一覧を取得できませんでした。通信を確認して、もう一度お試しください';enable();return;
-    }
-    const a=accFind(n);
-    if(mode==='new'){
-      if(a){err.textContent='そのニックネームは使われています';enable();return}
-      ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(n,h,curProg())})})
-        .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
-        .then(c=>{try{localStorage.setItem('shizuku_nick',n);localStorage.setItem('shizuku_accid',String(c.id));localStorage.setItem('shizuku_acc_h',h);localStorage.setItem('shizuku_acc_last',JSON.stringify(curProg()))}catch(e){}RT.accounts.push({id:c.id,n:n,h:h,prog:curProg()});finish()})
-        .catch(e=>{err.textContent='登録できませんでした（'+(e&&e.message?e.message:e)+'）';enable()});
-    }else{
-      if(!a){err.textContent='アカウントが見つかりません。新規登録してください';enable();return}
-      if(a.h!==h){err.textContent='パスワードが違います';enable();return}
-      accRestore(a);finish();
-    }
-  }
-  bnew.addEventListener('click',()=>go('new'));
-  blog.addEventListener('click',()=>go('login'));
+    bnew.addEventListener('click',()=>go('new'));
+    blog.addEventListener('click',()=>go('login'));
+    bpal.addEventListener('click',async()=>{
+      bpal.disabled=true;err.textContent='Palcadeの名前を確認しています…';
+      try{
+        const sdk=window.__palcade||(window.__palcadeInit?await window.__palcadeInit:null);
+        const roomName=sdk?.roomStart?.players?.find(x=>x.id===sdk?.player?.id)?.name;
+        const palName=cleanNick(sdk?.player?.name||roomName);
+        if(!palName){err.textContent='Palcadeの名前を取得できませんでした。接続を確認してください';bpal.disabled=false;return}
+        inp.value=palName;await go('palcade');
+      }catch(e){err.textContent='Palcadeに接続できませんでした。もう一度お試しください';bpal.disabled=false}
+    });
+  },1500);
 }
 function syncScore(){
   const n=localStorage.getItem('shizuku_nick');if(!n||!RELAY_URL)return;
@@ -2074,7 +2102,8 @@ function newsShow(){
       try{localStorage.removeItem('shizuku_nick');localStorage.removeItem('shizuku_accid');localStorage.removeItem('shizuku_acc_h');localStorage.removeItem('shizuku_acc_last')}catch(e){}
     }
   }
-  if(!localStorage.getItem('shizuku_nick')){showNick(()=>newsShow());return}
+  if(!localStorage.getItem('shizuku_nick')){updateAccountGreeting();showNick(()=>newsShow());return}
+  updateAccountGreeting();
   if(!MANUAL_LAUNCH_SHOWN){MANUAL_LAUNCH_SHOWN=true;showManual(()=>newsShow(),true);return}
   newsShowCore();
 }

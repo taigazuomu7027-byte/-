@@ -1692,7 +1692,7 @@ function showNick(done){
   NEWS_OPEN=true;
   const p=popBox('Gemini',{onClose:()=>{}});
   p.box.querySelector('button').style.display='none';
-  p.body.innerHTML='<div id="gm-auth-loader"><svg class="gm-auth-star" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gmAuthG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 18.5 7.5 14 2 14C9.5 14 12 9.5 12 2Z" fill="url(#gmAuthG)"/></svg><div class="gm-auth-loading-title">Gemini</div><div class="gm-auth-loading-copy">サインイン画面を準備しています</div><div class="gm-auth-loading-track"><i></i></div></div>';
+  p.body.innerHTML='<div id="gm-auth-loader"><svg class="gm-auth-star" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gmAuthG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C12 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z" fill="url(#gmAuthG)"/></svg><div class="gm-auth-loading-title">Gemini</div><div class="gm-auth-loading-copy">サインイン画面を準備しています</div><div class="gm-auth-loading-track"><i></i></div></div>';
   setTimeout(()=>{
     if(!p.ov.isConnected)return;
     const title=p.box.querySelector('.gm-sparkle')?.parentElement?.querySelector('span');
@@ -1700,49 +1700,37 @@ function showNick(done){
     p.body.innerHTML='';
     const reply=document.createElement('div');reply.className='gm-auth-reply';
     const icon=document.createElement('span');icon.className='gm-auth-reply-star';icon.textContent='✦';
-    const text=document.createElement('span');text.textContent='ニックネームとパスワードでサインインします。';
+    const text=document.createElement('span');text.textContent='ニックネームだけで登録できます。';
     reply.append(icon,text);
     const inp=document.createElement('input');inp.type='text';inp.maxLength=10;inp.placeholder='ニックネーム';inp.autocomplete='nickname';inp.className='gm-auth-input';
-    const pw=document.createElement('input');pw.type='password';pw.placeholder='パスワード（4文字以上）';pw.maxLength=30;pw.autocomplete='current-password';pw.className='gm-auth-input';pw.style.marginTop='8px';
-    const err=document.createElement('div');err.className='gm-auth-error';err.setAttribute('aria-live','polite');
+    const err=document.createElement('div');err.className='gm-auth-error';err.setAttribute('aria-live','assertive');
     const row=document.createElement('div');row.className='gm-auth-row';
-    const bnew=document.createElement('button');bnew.type='button';bnew.textContent='新規登録';bnew.className='gm-auth-manual';
-    const blog=document.createElement('button');blog.type='button';blog.textContent='ログインする';blog.className='gm-auth-manual';
-    row.append(bnew,blog);
-    const manual=document.createElement('div');manual.className='gm-auth-other';
-    manual.append(inp,pw,row);
-    p.body.append(reply,manual,err);
+    const bnew=document.createElement('button');bnew.type='button';bnew.textContent='登録してはじめる';bnew.className='gm-auth-manual';row.append(bnew);
+    p.body.append(reply,inp,row,err);
     function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
-    async function go(mode){
-      const n=cleanNick(inp.value),pass=pw.value;
+    async function register(){
+      const n=cleanNick(inp.value);
+      err.textContent='';err.removeAttribute('data-error');
       if(!n){err.textContent='ニックネームを入力してください';inp.focus();return}
-      if(pass.length<4){err.textContent='パスワードは4文字以上にしてください';pw.focus();return}
-      bnew.disabled=true;blog.disabled=true;err.textContent='確認中…';
-      const enable=()=>{bnew.disabled=false;blog.disabled=false};
-      const h=await hashPass(n,pass);
+      bnew.disabled=true;err.textContent='確認中…';
+      const enable=()=>{bnew.disabled=false};
       if(RT.state!=='ok'&&RT.state!=='none'){
         try{if(RT.busy&&RT.promise)await RT.promise;else await rtFetch()}catch(e){}
       }
       if(RT.state==='err'){
         err.textContent='アカウント一覧を取得できませんでした。通信を確認して、もう一度お試しください';enable();return;
       }
-      const a=accFind(n);
-      if(mode==='new'){
-        if(a){
-          err.textContent='そのニックネームは使われています';enable();return;
-        }
-        ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(n,h,curProg())})})
-          .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
-          .then(c=>{try{localStorage.setItem('shizuku_nick',n);localStorage.setItem('shizuku_accid',String(c.id));localStorage.setItem('shizuku_acc_h',h);localStorage.setItem('shizuku_acc_last',JSON.stringify(curProg()))}catch(e){}RT.accounts.push({id:c.id,n:n,h:h,prog:curProg()});finish()})
-          .catch(e=>{err.textContent='登録できませんでした（'+(e&&e.message?e.message:e)+'）';enable()});
-      }else{
-        if(!a){err.textContent='アカウントが見つかりません。新規登録してください';enable();return}
-        if(a.h!==h){err.textContent='パスワードが違います';enable();return}
-        accRestore(a);finish();
+      if(accFind(n)){
+        err.dataset.error='true';err.textContent='このニックネームは常に使用されています';enable();return;
       }
+      const h=await hashPass(n,'');
+      ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(n,h,curProg())})})
+        .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+        .then(c=>{try{localStorage.setItem('shizuku_nick',n);localStorage.setItem('shizuku_accid',String(c.id));localStorage.setItem('shizuku_acc_h',h);localStorage.setItem('shizuku_acc_last',JSON.stringify(curProg()))}catch(e){}RT.accounts.push({id:c.id,n:n,h:h,prog:curProg()});finish()})
+        .catch(e=>{err.textContent='登録できませんでした（'+(e&&e.message?e.message:e)+'）';enable()});
     }
-    bnew.addEventListener('click',()=>go('new'));
-    blog.addEventListener('click',()=>go('login'));
+    bnew.addEventListener('click',register);
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')register()});
   },3000);
 }
 function syncScore(){
@@ -4086,7 +4074,7 @@ try{dailyCheck()}catch(e){}
 })();
 
 /* ===== AIステージ作成（Geminiで生成。1人1日2回まで。サーバー側でも同じ上限を確認） ===== */
-const AI_GAME_GUIDE="【AIへの指示】\n- あなたの名前は「AIアシスタント」です。\n- 「しずく」はゲームの主人公の名前で、あなたではありません。しずくを名乗ったり、しずくのように話したりしないでください。\n- ユーザーの質問に、親しみやすく簡潔な日本語で答えてください。\n- 下のゲーム説明にないことは推測せず、わからないと伝えてください。\n\n【ゲーム概要】しずくの冒険：横スクロールのアクションゲーム。ステージ1から順に進み、マップで次のステージへ進む。\n【操作（パソコン）】←→ または A・D：移動 ／ ↑ または W：ジャンプ（長押しで大ジャンプ）／ ↓ または S：しゃがむ ／ Space または M：攻撃 ／ B：ダッシュ ／ Enter：スタート・決定 ／ Esc：設定を閉じる。\n【操作（スマホ）】左のスティックで移動、JUMPボタンでジャンプ、💧ボタンで攻撃、ENTERボタンで決定。\n【タイトル画面】上下キーで項目を選び、Enterで決定。項目は、ゲームスタート／AIステージ作成／MAKE A GAME（ステージを作る）／THE GAME I MADE（作ったゲームをプレイ）／今週のランキング／実績／SETTING。\n【設定（MENU）】画面右上の MENU ボタンで開く。画面の比率（16:9・8:7）、画面の表示（8bit・GBC風・16bit・32bit）、フォント、フィルター、操作方式（ジャイロスティック／ボタン）、コントローラーの位置、音量（BGM・効果音）、マップに戻る、タイトルに戻る、詳細設定（進行状況のリセット、アカウント削除）。\n【ステージを作る（エディタ）】タイトルの MAKE A GAME で開く。パレットからブロックや敵、ゴールを選び、マス目をタップ（ドラッグ）して置く。プレイで試せる。保存すると「作ったゲームをプレイ」の一覧に入る。アップロードすると「みんなのステージ」に公開される（ニックネームでのサインインが必要）。\n【ブロックの種類】地面（1）、ブロック（2）、ハテナボックス（3：コインが出る、4：CPUが出る、9：無敵が出る）、土管（5）、緑棒（a）、鉄ブロック（i）、コイン。\n【敵】ロボット掃除機（rb）、スライム（sl）、敵1（ar）、黒い敵（bk）、弓の敵（av：矢を飛ばす）。\n【アイテム】バッテリー（緑のバッテリー）：取るとバッテリーが1増える。30個で1UP（残機+1）。HP：点数5000ごとにHPが1増える。隠しブロックにもHP+1がある。\n【ゴール】ゴールに触れるとステージクリア。\n【サインイン】ニックネーム（1〜10文字）とパスワード（4文字以上）で新規登録、またはログイン。ランキング、みんなのステージ、進行状況の保存に使う。\n【進行状況】自動で保存される。設定の詳細設定からリセットできる。\n【AIステージ作成】タイトルの「AIステージ作成」から開く。下の「送信」でAIと文章で話せる（アイデア出し、ゲームの質問など）。「すぐに作成」でテーマからステージを作る。作ったステージは「プレイ」で遊べ、「ゲームを保存」で作ったゲームの一覧に入る。他の人が作ったステージは表示されない。\n";
+const AI_GAME_GUIDE="【AIへの指示】\n- あなたの名前は「AIアシスタント」です。\n- 「しずく」はゲームの主人公の名前で、あなたではありません。しずくを名乗ったり、しずくのように話したりしないでください。\n- ユーザーの質問に、親しみやすく簡潔な日本語で答えてください。\n- 下のゲーム説明にないことは推測せず、わからないと伝えてください。\n\n【ゲーム概要】しずくの冒険：横スクロールのアクションゲーム。ステージ1から順に進み、マップで次のステージへ進む。\n【操作（パソコン）】←→ または A・D：移動 ／ ↑ または W：ジャンプ（長押しで大ジャンプ）／ ↓ または S：しゃがむ ／ Space または M：攻撃 ／ B：ダッシュ ／ Enter：スタート・決定 ／ Esc：設定を閉じる。\n【操作（スマホ）】左のスティックで移動、JUMPボタンでジャンプ、💧ボタンで攻撃、ENTERボタンで決定。\n【タイトル画面】上下キーで項目を選び、Enterで決定。項目は、ゲームスタート／AIステージ作成／MAKE A GAME（ステージを作る）／THE GAME I MADE（作ったゲームをプレイ）／今週のランキング／実績／SETTING。\n【設定（MENU）】画面右上の MENU ボタンで開く。画面の比率（16:9・8:7）、画面の表示（8bit・GBC風・16bit・32bit）、フォント、フィルター、操作方式（ジャイロスティック／ボタン）、コントローラーの位置、音量（BGM・効果音）、マップに戻る、タイトルに戻る、詳細設定（進行状況のリセット、アカウント削除）。\n【ステージを作る（エディタ）】タイトルの MAKE A GAME で開く。パレットからブロックや敵、ゴールを選び、マス目をタップ（ドラッグ）して置く。プレイで試せる。保存すると「作ったゲームをプレイ」の一覧に入る。アップロードすると「みんなのステージ」に公開される（ニックネームでのサインインが必要）。\n【ブロックの種類】地面（1）、ブロック（2）、ハテナボックス（3：コインが出る、4：CPUが出る、9：無敵が出る）、土管（5）、緑棒（a）、鉄ブロック（i）、コイン。\n【敵】ロボット掃除機（rb）、スライム（sl）、敵1（ar）、黒い敵（bk）、弓の敵（av：矢を飛ばす）。\n【アイテム】バッテリー（緑のバッテリー）：取るとバッテリーが1増える。30個で1UP（残機+1）。HP：点数5000ごとにHPが1増える。隠しブロックにもHP+1がある。\n【ゴール】ゴールに触れるとステージクリア。\n【サインイン】ニックネーム（1〜10文字）だけで新規登録。使用済みのニックネームは登録できない。ランキング、みんなのステージ、進行状況の保存に使う。\n【進行状況】自動で保存される。設定の詳細設定からリセットできる。\n【AIステージ作成】タイトルの「AIステージ作成」から開く。下の「送信」でAIと文章で話せる（アイデア出し、ゲームの質問など）。「すぐに作成」でテーマからステージを作る。作ったステージは「プレイ」で遊べ、「ゲームを保存」で作ったゲームの一覧に入る。他の人が作ったステージは表示されない。\n";
 const AI_RELAY_URL='https://script.google.com/macros/s/AKfycby3WXF-utZ5BVIHEtlB4SnjUxsVimF3VBfOJtDHAgISA-Iz7z5x3Qt3hHaexBxSz4BfMQ/exec';
 const AI_DAILY_MAX=9999; /* 制作中のため回数制限オフ。本公開時は 2 に戻す */
 let AI_OPEN=false,AI_LV=null;

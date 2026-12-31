@@ -4039,12 +4039,21 @@ try{dailyCheck()}catch(e){}
     }catch(e){}
   }
 
+  const STARTUP_FILES=[{"url":"./assets/thumbnail.png","bytes":943610},{"url":"./assets/audio/bgm.mp3","bytes":295757},{"url":"./assets/audio/gbc-bgm.mp3","bytes":276688},{"url":"./assets/audio/goal-song.mp3","bytes":12519},{"url":"./assets/audio/goal-song.ogg","bytes":12519},{"url":"./assets/audio/map-bgm.mp3","bytes":2097374},{"url":"./assets/audio/title-bgm.mp3","bytes":2492136},{"url":"./assets/audio/ui-bow.wav","bytes":59580},{"url":"./assets/audio/ui-chopip.wav","bytes":21686},{"url":"./assets/audio/ui-coinup.wav","bytes":71182},{"url":"./assets/audio/ui-hpup.wav","bytes":87962},{"url":"./assets/audio/ui-menuclose.wav","bytes":56492},{"url":"./assets/audio/ui-menuopen.wav","bytes":58698},{"url":"./assets/audio/ui-msg.wav","bytes":47844},{"url":"./assets/audio/ui-pip.wav","bytes":10220},{"url":"./assets/fonts/donguriduel.ttf","bytes":40928},{"url":"./assets/fonts/fontcrt.ttf","bytes":150776},{"url":"./assets/fonts/fontgbc.ttf","bytes":95760},{"url":"./assets/fonts/fontnormal.ttf","bytes":95760},{"url":"./assets/fonts/gbctitlek8.ttf","bytes":1213328},{"url":"./assets/fonts/gbctitlex14.ttf","bytes":42984},{"url":"./assets/fonts/titledonguri.ttf","bytes":40928},{"url":"./assets/fonts/titlenega.ttf","bytes":44788},{"url":"./assets/images/goal-sheet.webp","bytes":423384},{"url":"./assets/images/img-01.png","bytes":2972},{"url":"./assets/images/img-02.png","bytes":857},{"url":"./assets/images/img-03.png","bytes":273663},{"url":"./assets/images/img-04.webp","bytes":42640},{"url":"./assets/images/img-05.webp","bytes":170212},{"url":"./assets/images/img-06.webp","bytes":36784},{"url":"./assets/images/img-07.webp","bytes":130832},{"url":"./assets/images/img-08.webp","bytes":38036},{"url":"./assets/images/img-09.webp","bytes":101040},{"url":"./assets/images/img-10.webp","bytes":58948},{"url":"./assets/images/img-11.webp","bytes":10542},{"url":"./assets/images/img-12.webp","bytes":12094},{"url":"./assets/images/img-13.webp","bytes":8506},{"url":"./assets/images/img-14.png","bytes":7442},{"url":"./assets/images/img-15.webp","bytes":24880},{"url":"./assets/images/img-16.webp","bytes":10256},{"url":"./assets/images/img-17.webp","bytes":28860},{"url":"./assets/images/img-18.webp","bytes":225048},{"url":"./assets/images/img-19.webp","bytes":848102},{"url":"./assets/images/img-20.webp","bytes":234544},{"url":"./assets/images/map-back.png","bytes":156616},{"url":"./assets/images/map-front.png","bytes":156616},{"url":"./assets/images/map-side.png","bytes":156616},{"url":"./assets/images/new-year-thumbnail.webp","bytes":1191256},{"url":"./assets/images/palcade-wordmark.png","bytes":29044},{"url":"./assets/images/shizuku-cartridge-art.webp","bytes":1176714},{"url":"./game.js","bytes":335288},{"url":"./rate.js","bytes":47294},{"url":"./styles.css","bytes":48063}];
+  async function preloadStartupFiles(onProgress){
+    let loaded=0;const total=STARTUP_FILES.reduce((sum,file)=>sum+file.bytes,0);onProgress(loaded,total);
+    let next=0;async function worker(){while(next<STARTUP_FILES.length){const file=STARTUP_FILES[next++];try{const response=await fetch(file.url,{cache:'force-cache'});if(!response.ok)throw new Error('HTTP '+response.status);await response.arrayBuffer()}catch(error){console.warn('Startup preload failed:',file.url,error)}finally{loaded+=file.bytes;onProgress(loaded,total)}}}
+    await Promise.all(Array.from({length:Math.min(6,STARTUP_FILES.length)},worker));
+  }
+
   function showCreditsAndBoot(){
     const cred=document.getElementById('fc-credits');
-    let booted=false;
+    let booted=false,filesReady=false;
     const bootTimers=[];
+    const count=document.getElementById('fc-load-count');
+    const track=document.querySelector('#fc-load-track i');
     function finishBoot(){
-      if(booted)return;booted=true;
+      if(booted||!filesReady)return;booted=true;
       bootTimers.forEach(t=>clearTimeout(t));
       if(cred){cred.classList.remove('show');cred.classList.add('hide');}
       try{ov.remove()}catch(e){}
@@ -4055,11 +4064,18 @@ try{dailyCheck()}catch(e){}
       },480);
     }
     if(cred){
-      cred.addEventListener('pointerdown',finishBoot,{once:true});
-      cred.addEventListener('click',finishBoot,{once:true});
+      cred.addEventListener('pointerdown',finishBoot);
+      cred.addEventListener('click',finishBoot);
       ov.classList.add('fc-out');
       cred.classList.add('show');
-      bootTimers.push(setTimeout(finishBoot,3300));
+      preloadStartupFiles((loaded,total)=>{
+        if(count)count.textContent=(loaded/1048576).toFixed(2)+' MB / '+(total/1048576).toFixed(2)+' MB';
+        if(track)track.style.width=(total?Math.min(100,loaded/total*100):100)+'%';
+      }).then(()=>{
+        filesReady=true;
+        const copy=document.getElementById('fc-load-copy');if(copy)copy.textContent='ロード完了。ゲームを起動します。';
+        setTimeout(finishBoot,550);
+      });
     }else{
       ov.classList.add('fc-out');
       setTimeout(()=>{try{ov.remove()}catch(e){}try{if(st==='title')tmPlay()}catch(err){}try{startupBoot()}catch(err){STARTUP_DONE=true}},680);

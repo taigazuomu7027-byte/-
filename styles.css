@@ -447,11 +447,23 @@ body[data-screen="editor"] #pad-show,body[data-screen="levels"] #pad-show{displa
 .ic-send{background:#a8c7fa;color:#062e6f;border:0;border-radius:999px;padding:8px 18px;font:700 13px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;cursor:pointer;white-space:nowrap;flex:none}
 .ic-send:disabled{opacity:.5;cursor:default}
 
-/* ファミコン風カセット：横向きの面を保ったまま、スロットへまっすぐ降ろす */
-#dc-wrap{width:min(48vw,176px);height:min(56vw,206px);margin-bottom:8px}
-#dc-disc{box-sizing:border-box;width:100%;height:100%;border-radius:12px 12px 18px 18px;overflow:hidden;background:linear-gradient(90deg,#aeb5c0,#e0e3e8 13%,#c4cad3 50%,#e7e9ed 87%,#9da5b1);border:3px solid #737c89;box-shadow:inset 0 3px 0 rgba(255,255,255,.8),inset 0 -8px 0 #8d96a3,0 14px 28px rgba(0,0,0,.58);transform:none}
-.cart-top{position:absolute;left:12%;right:12%;top:12%;height:54%;box-sizing:border-box;padding:9px 5px 5px;border:3px solid #f3ead2;border-radius:3px;background:linear-gradient(145deg,#d74836,#a21d25 62%,#741b2c);color:#fff4dc;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;box-shadow:inset 0 0 0 2px rgba(82,20,26,.45),0 2px 4px #6f7782}
-.cart-top span{font:700 clamp(6px,1.6vw,9px)/1 system-ui,sans-serif;letter-spacing:.08em}.cart-top strong{font:900 clamp(13px,3.8vw,21px)/1.2 system-ui,sans-serif;text-shadow:2px 2px #641723}.cart-top i{font:700 clamp(5px,1.35vw,8px)/1 system-ui,sans-serif;letter-spacing:.06em;font-style:normal;color:#ffd9a4}
-.cart-ridge{position:absolute;left:7%;right:7%;bottom:19%;height:8%;border-top:2px solid #f0f2f5;border-bottom:2px solid #808996;background:linear-gradient(#c7cdd5,#9fa7b2)}
-.cart-bottom{position:absolute;bottom:5%;left:19%;right:19%;height:8%;display:flex;gap:3px;justify-content:center}.cart-bottom span{width:10%;background:linear-gradient(90deg,#9b6b38,#f1c477,#8b5929);border-radius:0 0 2px 2px}
+/* 黄色いファミコン風カセット。ラベルにはユーザー提供のキービジュアルを使う */
+#dc-wrap{width:min(88vw,360px);height:auto;aspect-ratio:4/3;margin-bottom:8px;filter:drop-shadow(0 16px 18px rgba(0,0,0,.58))}
+#dc-disc{position:relative;box-sizing:border-box;width:100%;height:100%;overflow:hidden;clip-path:polygon(4% 0,96% 0,99% 3%,99% 74%,95% 77%,89% 77%,89% 86%,76% 86%,76% 98%,24% 98%,24% 86%,11% 86%,11% 77%,5% 77%,1% 74%,1% 3%);border:0;border-radius:0;background:linear-gradient(100deg,#d69900 0%,#ffcf18 8%,#f2b900 50%,#ffcf18 91%,#ce8c00 100%);box-shadow:inset 0 8px 0 rgba(255,244,121,.5),inset 0 -12px 0 rgba(138,83,0,.35);transform:none}
+.cart-label{position:absolute;left:9%;top:10%;width:82%;height:58%;box-sizing:border-box;padding:2.5%;border:2px solid #a7a8a4;border-radius:7px;background:linear-gradient(145deg,#e2e3de,#bfc1bd);box-shadow:inset 0 0 0 2px rgba(255,255,255,.76),0 3px 4px rgba(93,61,0,.42);display:flex;flex-direction:column;gap:3%;overflow:hidden}
+.cart-label-head{height:17%;min-height:17%;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 4%;box-sizing:border-box;border-radius:2px;background:linear-gradient(90deg,#183d66,#275c8d);color:#f7f4e8;font:800 clamp(6px,1.7vw,10px)/1 system-ui,sans-serif;letter-spacing:.045em}
+.cart-label-head span{font-size:clamp(5px,1.3vw,8px);white-space:nowrap;color:#ffe987}
+.cart-label-main{flex:1;min-height:0;display:flex;gap:2%;overflow:hidden}
+.cart-title{width:32%;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9%;text-align:center;color:#142541;padding:2% 1%;box-sizing:border-box}
+.cart-title strong{font:900 clamp(10px,2.9vw,17px)/1.35 system-ui,"Noto Sans JP",sans-serif;letter-spacing:-.06em;text-shadow:0 1px #fff}
+.cart-title span{font:900 clamp(6px,1.45vw,9px)/1.2 system-ui,sans-serif;letter-spacing:.045em;color:#34506e}
+.cart-art{flex:1;min-width:0;overflow:hidden;border:2px solid #f8f7e7;box-shadow:0 0 0 1px #747b7b;background:#52a7dc}
+.cart-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:76% 54%}
+.cart-ridge{position:absolute;left:15%;right:15%;bottom:17%;height:5%;border-top:2px solid #ffeb86;border-bottom:2px solid #b77b00;background:linear-gradient(#edb500,#d99b00)}
+.cart-bottom{position:absolute;bottom:7%;left:34%;right:34%;height:5%;display:flex;gap:3px;justify-content:center}.cart-bottom span{width:10%;background:linear-gradient(90deg,#9b6b38,#f1c477,#8b5929);border-radius:0 0 2px 2px}
 #dc-disc.spinning{animation:none}
+.cart-label-head strong{font-size:clamp(4px,1vw,7px);white-space:nowrap;font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif!important;letter-spacing:.06em}
+.cart-label-head span{font-size:clamp(4px,1vw,7px);white-space:nowrap;font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif!important}
+.cart-title{width:39%}
+.cart-title strong{font-size:clamp(8px,1.25vw,11px);letter-spacing:-.08em;white-space:nowrap}
+.cart-title span{font-size:clamp(5px,.8vw,7px);white-space:nowrap;letter-spacing:0}

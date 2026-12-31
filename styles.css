@@ -345,7 +345,10 @@ body[data-screen="editor"] #pad-show,body[data-screen="levels"] #pad-show{displa
 .gm-auth-row{display:flex;gap:9px;margin-top:8px}
 .gm-auth-row .gm-auth-manual{flex:1;min-width:0;padding:10px 7px;border:1px solid rgba(168,199,250,.28);border-radius:11px;background:rgba(255,255,255,.045);color:#e8eaed;font:650 13px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;cursor:pointer}
 .gm-auth-palcade{width:100%;margin-top:9px;padding:11px 12px;border:0;border-radius:12px;background:linear-gradient(105deg,#a8c7fa,#c7b5fa 58%,#e7b3d1);color:#17233b;font:700 14px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;cursor:pointer}
-.gm-auth-hint{margin-top:6px;text-align:center;color:#9aa0a6;font-size:11px}
+.gm-auth-other-toggle{width:100%;margin-top:9px;padding:9px 8px;border:1px solid rgba(168,199,250,.14);border-radius:10px;background:rgba(255,255,255,.025);color:#a8c7fa;font:600 12px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;cursor:pointer}
+.gm-auth-other-toggle:hover{background:rgba(168,199,250,.08)}
+.gm-auth-other[hidden]{display:none}
+.gm-auth-other:not([hidden]){padding-top:10px;animation:gmItemCascade .28s cubic-bezier(.22,1,.36,1) both}
 .gm-auth-row button:disabled,.gm-auth-palcade:disabled{opacity:.55;cursor:wait}
 @media(prefers-reduced-motion:reduce){#gm-auth-loader .gm-auth-star,.gm-auth-loading-title,.gm-auth-loading-track i,.gm-auth-reply{animation-duration:.01ms!important;animation-iteration-count:1!important}}
 @keyframes gmItemCascade{

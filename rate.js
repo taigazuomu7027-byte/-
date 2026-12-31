@@ -737,10 +737,7 @@
 
     let wLine=fallbackWeatherLine(now);
     try{
-      const ctrl=new AbortController();
-      const tid=setTimeout(()=>ctrl.abort(),1800);
-      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&current=temperature_2m,weather_code&timezone=Asia%2FTokyo',{signal:ctrl.signal});
-      clearTimeout(tid);
+      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&current=temperature_2m,weather_code&timezone=Asia%2FTokyo');
       if(resp.ok){
         const data=await resp.json();
         if(data&&data.current){

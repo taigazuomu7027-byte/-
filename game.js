@@ -1700,7 +1700,7 @@ function showNick(done){
     p.body.innerHTML='';
     const reply=document.createElement('div');reply.className='gm-auth-reply';
     const icon=document.createElement('span');icon.className='gm-auth-reply-star';icon.textContent='✦';
-    const text=document.createElement('span');text.textContent='ニックネームを決めて、ログイン方法を選んでください。';
+    const text=document.createElement('span');text.textContent='Palcadeのアカウント名でログインします。';
     reply.append(icon,text);
     const inp=document.createElement('input');inp.type='text';inp.maxLength=10;inp.placeholder='ニックネーム';inp.autocomplete='nickname';inp.className='gm-auth-input';
     const pw=document.createElement('input');pw.type='password';pw.placeholder='パスワード（4文字以上）';pw.maxLength=30;pw.autocomplete='current-password';pw.className='gm-auth-input';pw.style.marginTop='8px';
@@ -1710,8 +1710,10 @@ function showNick(done){
     const blog=document.createElement('button');blog.type='button';blog.textContent='ログインする';blog.className='gm-auth-manual';
     row.append(bnew,blog);
     const bpal=document.createElement('button');bpal.type='button';bpal.textContent='Palcadeでログイン';bpal.className='gm-auth-palcade';
-    const hint=document.createElement('div');hint.className='gm-auth-hint';hint.textContent='Palcadeログインは名前だけで登録できます';
-    p.body.append(reply,inp,pw,err,row,bpal,hint);
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='gm-auth-other-toggle';toggle.textContent='他のサインイン方法';toggle.setAttribute('aria-expanded','false');
+    const manual=document.createElement('div');manual.className='gm-auth-other';manual.hidden=true;
+    manual.append(inp,pw,row);
+    p.body.append(reply,bpal,toggle,err,manual);
     function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
     async function go(mode){
       const n=cleanNick(inp.value),pass=mode==='palcade'?'0000':pw.value;
@@ -1744,6 +1746,12 @@ function showNick(done){
     }
     bnew.addEventListener('click',()=>go('new'));
     blog.addEventListener('click',()=>go('login'));
+    toggle.addEventListener('click',()=>{
+      manual.hidden=!manual.hidden;
+      toggle.setAttribute('aria-expanded',String(!manual.hidden));
+      toggle.textContent=manual.hidden?'他のサインイン方法':'閉じる';
+      if(!manual.hidden)inp.focus();
+    });
     bpal.addEventListener('click',async()=>{
       bpal.disabled=true;err.textContent='Palcadeの名前を確認しています…';
       try{

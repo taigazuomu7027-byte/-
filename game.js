@@ -1757,8 +1757,23 @@ function showNick(done){
       try{
         const sdk=window.__palcade||(window.__palcadeInit?await window.__palcadeInit:null);
         const roomName=sdk?.roomStart?.players?.find(x=>x.id===sdk?.player?.id)?.name;
-        const palName=cleanNick(sdk?.player?.name||roomName);
-        if(!palName){err.textContent='Palcadeの名前を取得できませんでした。接続を確認してください';bpal.disabled=false;return}
+        let palName=cleanNick(sdk?.player?.name||roomName);
+        if(!palName){
+          try{
+            const rows=await sdk?.gameservice?.scores?.top?.(100);
+            const own=Array.isArray(rows)?rows.find(x=>String(x?.userId)===String(sdk?.player?.id)):null;
+            palName=cleanNick(own?.name);
+          }catch(e){}
+        }
+        if(!palName){
+          err.textContent='Palcadeから名前が届かなかったため、プレイヤー名を入力してください。';
+          inp.placeholder='Palcadeのプレイヤー名';
+          inp.value=cleanNick(localStorage.getItem('shizuku_nick'));
+          manual.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.textContent='閉じる';
+          let continuePal=document.getElementById('gm-auth-continue-palcade');
+          if(!continuePal){continuePal=document.createElement('button');continuePal.id='gm-auth-continue-palcade';continuePal.type='button';continuePal.className='gm-auth-palcade';continuePal.textContent='この名前で続ける';manual.append(continuePal);continuePal.addEventListener('click',()=>{bpal.disabled=false;go('palcade')})}
+          bpal.disabled=false;inp.focus();return;
+        }
         inp.value=palName;await go('palcade');
       }catch(e){err.textContent='Palcadeに接続できませんでした。もう一度お試しください';bpal.disabled=false}
     });

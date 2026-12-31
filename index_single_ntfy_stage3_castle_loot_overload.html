@@ -803,12 +803,12 @@ function goalMusicStop(){cfReset();
   GOAL_MUSIC.done=false;goalElapsedFrames=0;goalWalkStarted=false;goalWalkSpeed=GOAL_WALK_SPEED;
 }
 
-function mpLoad(){if(fcKey()){fcLoad(fcKey());return}if(MP.buf||MP.loading)return;MP.loading=1;const a=audio(),bin=atob(BGM_B64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+function mpLoad(){if(!AUDIO_UNLOCKED)return;if(fcKey()){fcLoad(fcKey());return}if(MP.buf||MP.loading)return;MP.loading=1;const a=audio(),bin=atob(BGM_B64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
   a.decodeAudioData(u.buffer).then(b=>{MP.buf=b;if(DEPTH==='16'||SFC_MODE)brrBuf(b);if(MP.want)mpPlay()}).catch(()=>{MP.loading=0})}
 function mpPlay(){const k=fcKey(),isGBC=DEPTH==='gbc';const buf=k?FC_CACHE[k]:(isGBC?GBC_MUSIC.buf:MP.buf);if(k&&!buf){fcLoad(k);return}if(isGBC&&!buf){gbcMusicLoad();return}if(!k&&!isGBC&&!buf){mpLoad();return}if(!buf||MP.src)return;const a=audio();if(!MP.gain){MP.gain=a.createGain();MP.gain.gain.value=bgmLevel();MP.gain.connect(a.destination)}
   const src=a.createBufferSource();src.buffer=(k||isGBC)?buf:spcBuf(buf);src._bgm=1;src.loop=true;src.playbackRate.value=MP.rate;src.connect(MP.gain);src.start();MP.src=src;MP.key=isGBC?'gbc':(k||'mp3')}
 function mpStop(){if(MP.src){try{MP.src.stop()}catch(e){}MP.src=null}MP.want=0}
-function bgmStart(){goalMusicStop();MP.want=1;try{audio()}catch(e){}if(DEPTH!=='gbc')mpLoad();mpPlay()}
+function bgmStart(){goalMusicStop();MP.want=1;if(!AUDIO_UNLOCKED)return;try{audio()}catch(e){}if(DEPTH!=='gbc')mpLoad();mpPlay()}
 function bgmTick(){if(st=='title'||DM.on){tmPlay()}else tmStop();if(DM.on||st=='title'||st=='over'||st=='editor'||st=='levels'||st=='respawn'){mpStop();return}
   {const fk=DEPTH==='gbc'?'gbc':(fcKey()||'mp3');if(MP.src&&MP.key!==fk){try{MP.src.stop()}catch(e){}MP.src=null}if(MP.want&&!MP.src)mpPlay()}
   if(MP.gain&&AC)MP.gain.gain.setTargetAtTime(st=='respawn'?0:bgmLevel(),AC.currentTime,.05);/* リスポーン中はBGMを止める（再開時は続きから） */
@@ -1242,10 +1242,11 @@ const TITLE_B64='SUQzBAAAAAABf1RYWFgAAAASAAADbWFqb3JfYnJhbmQAcXQgIABUWFhYAAAAEQA
 var TM={buf:null,src:null,gain:null,loading:0,fail:0,el:null};
 function tmDecode(){TM.loading=1;try{const a=audio(),b=atob(TITLE_B64),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);a.decodeAudioData(u.buffer).then(x=>{TM.buf=x;TM.loading=0}).catch(()=>{TM.loading=0;TM.fail++;if(TM.fail>=2)tmFallback()})}catch(e){TM.loading=0;TM.fail++;if(TM.fail>=2)tmFallback()}}
 function tmFallback(){if(TM.el)return;try{TM.el=new Audio('data:audio/mp3;base64,'+TITLE_B64);TM.el.loop=true;TM.el.volume=Math.min(1,bgmLevel());TM.el.play().catch(()=>{})}catch(e){}}
-function tmPlay(){if(!TITLE_B64)return;if(TM.el){if(TM.el.paused)TM.el.play().catch(()=>{});return}if(TM.src)return;if(!TM.buf){if(!TM.loading&&TM.fail<2)tmDecode();return}
+var AUDIO_UNLOCKED=false;
+function tmPlay(){if(!TITLE_B64||!AUDIO_UNLOCKED)return;if(TM.el){if(TM.el.paused)TM.el.play().catch(()=>{});return}if(TM.src)return;if(!TM.buf){if(!TM.loading&&TM.fail<2)tmDecode();return}
   const a=audio();TM.gain=a.createGain();TM.gain.gain.value=bgmLevel();TM.gain.connect(a.destination);const r=a.createBufferSource();r.buffer=TM.buf;r.loop=true;r.connect(TM.gain);r.start();TM.src=r}
 function tmStop(){if(TM.src){try{TM.src.stop()}catch(e){}TM.src=null}if(TM.el&&!TM.el.paused)TM.el.pause()}
-function titleAudioUnlock(){if(st==='title'){try{audio();tmPlay()}catch(e){}}}
+function titleAudioUnlock(){AUDIO_UNLOCKED=true;if(st==='title'){try{audio();tmPlay()}catch(e){}}}
 addEventListener('pointerdown',titleAudioUnlock,{capture:true});
 addEventListener('keydown',titleAudioUnlock,{capture:true});
 
@@ -2227,9 +2228,9 @@ function mapMove(dx,dy){if(mapAnim||mapWarp)return;const c=MAP[mapSel];
 function mapOk(){if(mapAnim||mapWarp)return;const nd=MAP[mapSel];if(!nd.n){sfx('bump');return}
   if(nd.n>Math.min(mapMax,clearedMax+1)){sfx('bump');return}
   uiPlay('chopip');mapMusicStop();stg=nd.n;respawn();st='card';ct=0}
-function mapKey(e){if(e.key=='ArrowUp'){mapMove(0,-1);e.preventDefault()}else if(e.key=='ArrowDown'){mapMove(0,1);e.preventDefault()}
-  else if(e.key=='ArrowLeft'){mapMove(-1,0);e.preventDefault()}else if(e.key=='ArrowRight'){mapMove(1,0);e.preventDefault()}
-  else if(e.key=='Enter'){if(!e.repeat)mapOk();e.preventDefault()}}
+function mapKey(e){const k=e.key.length===1?e.key.toLowerCase():e.key;if(k=='ArrowUp'||k=='w'){mapMove(0,-1);e.preventDefault()}else if(k=='ArrowDown'||k=='s'){mapMove(0,1);e.preventDefault()}
+  else if(k=='ArrowLeft'||k=='a'){mapMove(-1,0);e.preventDefault()}else if(k=='ArrowRight'||k=='d'){mapMove(1,0);e.preventDefault()}
+  else if(k=='Enter'){if(!e.repeat)mapOk();e.preventDefault()}}
 function mapUpd(){if(MAP_SEEN!==stg){MAP_SEEN=stg;MAP_VIEW=stg>=4?2:1;setMapArt()}
   if(mapWarp){if(++mapWarp.f===10){MAP_VIEW=mapWarp.view;setMapArt();mapSel=mapWarp.to}if(mapWarp.f>=20)mapWarp=null;return}
   tick++;if(mapAnim){if(++mapAnim.f>=10)mapAnim=null;return}

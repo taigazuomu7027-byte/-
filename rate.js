@@ -87,7 +87,7 @@
       const c=document.createElement('div');c.style.cssText='font-size:11px;color:#888;margin-top:4px';c.textContent=it.d?new Date(it.d).toLocaleString('ja-JP'):'';
       row.append(a,b,c);
 
-      (RT.replies[it.id]||[]).forEach(rp=>{
+      ((/** @type {any} */ (window)).RT?.replies?.[it.id]||[]).forEach(rp=>{
         const q=document.createElement('div');
         q.style.cssText='margin:8px 0 0 12px;padding-left:8px;border-left:3px solid #4aa3ff;color:#bfe0ff;white-space:pre-wrap';
         q.textContent=rp.t+'\n'+(rp.d?new Date(rp.d).toLocaleString('ja-JP'):'');
@@ -677,24 +677,26 @@
   }
   function getSeasonGreeting(now){
     const m=now.getMonth()+1,d=now.getDate();
-    if(m===12&&d>=28)return 'よいお年を！';
-    if(m===1&&d<=3)return '明けましておめでとうございます！2028年も頑張りましょう！';
+    if(m===12&&d>=28)return '良いお年を！';
+    if(m===1&&d<=3)return '明けましておめでとうございます！今年もよろしくお願いします！';
     return '';
   }
   function fallbackWeatherLine(now){
     const m=now.getMonth()+1;
-    if(m===12||m===1||m===2)return '今日は寒いので体調には気をつけて下さいね。';
-    if(m===6||m===7)return '今日は天気が不安定ですね。体調にお気をつけて。';
-    if(m===8)return '今日は暑いので水分補給を忘れずに。';
-    return '今日は天気が良いですね！';
+    if(m===12||m===1||m===2)return '明日は寒くなりそうです。体調に気をつけてくださいね。';
+    if(m===6||m===7)return '明日は雨が降りそうです。傘を忘れずに。';
+    if(m===8)return '明日は暑くなりそうです。水分補給を忘れずに。';
+    return '明日は晴れそうです。';
   }
-  function weatherComment(code,temp){
-    if(temp!=null&&temp<=6)return '今日は寒いので体調には気をつけて下さいね。';
-    if(code>=95||((code>=51&&code<=67)||(code>=80&&code<=82)))return '今日は天気が不安定ですね。';
-    if((code>=71&&code<=77)||code===85||code===86)return '今日は雪の予報で寒いので体調には気をつけて下さいね。';
-    if(code<=2)return '今日は天気が良いですね！';
-    if(temp!=null&&temp>=28)return '今日は暑いので体調には気をつけて下さいね。';
-    return '今日は過ごしやすい天気ですね。';
+  function weatherComment(code,minTemp,maxTemp){
+    if(code>=95)return '明日は天気が荒れそうです。気をつけてお過ごしください。';
+    if((code>=51&&code<=67)||(code>=80&&code<=82))return '明日は雨が降りそうです。傘を忘れずに。';
+    if((code>=71&&code<=77)||code===85||code===86)return '明日は雪が降りそうです。足元に気をつけてくださいね。';
+    if(minTemp!=null&&minTemp<=6)return '明日は寒くなりそうです。体調に気をつけてくださいね。';
+    if(maxTemp!=null&&maxTemp>=28)return '明日は暑くなりそうです。水分補給を忘れずに。';
+    if(code<=1)return '明日は晴れそうです。';
+    if(code<=3)return '明日はくもりそうです。';
+    return '明日は過ごしやすい天気になりそうです。';
   }
 
   async function initGreeting(){
@@ -737,11 +739,11 @@
 
     let wLine=fallbackWeatherLine(now);
     try{
-      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&current=temperature_2m,weather_code&timezone=Asia%2FTokyo');
+      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&daily=weather_code,temperature_2m_min,temperature_2m_max&forecast_days=2&timezone=Asia%2FTokyo');
       if(resp.ok){
         const data=await resp.json();
-        if(data&&data.current){
-          wLine=weatherComment(Number(data.current.weather_code),Number(data.current.temperature_2m));
+        if(data&&data.daily&&Array.isArray(data.daily.weather_code)&&data.daily.weather_code.length>1){
+          wLine=weatherComment(Number(data.daily.weather_code[1]),Number(data.daily.temperature_2m_min?.[1]),Number(data.daily.temperature_2m_max?.[1]));
         }
       }
     }catch(e){}
@@ -749,7 +751,8 @@
     // 少なくとも1秒間は「考えています」＋シマー棒を見せる
     const waitLeft=Math.max(0,1000-(performance.now()-t0));
     setTimeout(()=>{
-      const full=s?(g+' '+s):(g+' '+wLine);
+      const cleanGreeting=g.replace(/[！!。？?]$/,'');
+      const full=[cleanGreeting+'。',wLine,s].filter(Boolean).join(' ');
       meta.style.display='none';
       bars.style.display='none';
       txt.style.display='block';

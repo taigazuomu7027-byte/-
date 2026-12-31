@@ -683,20 +683,25 @@
   }
   function fallbackWeatherLine(now){
     const m=now.getMonth()+1;
-    if(m===12||m===1||m===2)return '明日は寒くなりそうです。体調に気をつけてくださいね。';
-    if(m===6||m===7)return '明日は雨が降りそうです。傘を忘れずに。';
-    if(m===8)return '明日は暑くなりそうです。水分補給を忘れずに。';
-    return '明日は晴れそうです。';
+    if(m===12||m===1||m===2)return '明日は冷え込む見込みです。暖かい服装で、風邪をひかないよう気をつけてください。';
+    if(m===6||m===7)return '明日は雨の見込みです。傘を持って、足元に気をつけてください。';
+    if(m===8)return '明日は暑くなる見込みです。こまめに水分をとり、熱中症に気をつけてください。';
+    return '明日は穏やかな天気の見込みです。';
   }
-  function weatherComment(code,minTemp,maxTemp){
-    if(code>=95)return '明日は天気が荒れそうです。気をつけてお過ごしください。';
-    if((code>=51&&code<=67)||(code>=80&&code<=82))return '明日は雨が降りそうです。傘を忘れずに。';
-    if((code>=71&&code<=77)||code===85||code===86)return '明日は雪が降りそうです。足元に気をつけてくださいね。';
-    if(minTemp!=null&&minTemp<=6)return '明日は寒くなりそうです。体調に気をつけてくださいね。';
-    if(maxTemp!=null&&maxTemp>=28)return '明日は暑くなりそうです。水分補給を忘れずに。';
-    if(code<=1)return '明日は晴れそうです。';
-    if(code<=3)return '明日はくもりそうです。';
-    return '明日は過ごしやすい天気になりそうです。';
+  function weatherComment(code,minTemp,maxTemp,snowCm){
+    const cold=minTemp!=null&&minTemp<=6;
+    if((code>=71&&code<=77)||code===85||code===86){
+      const amount=Number.isFinite(snowCm)&&snowCm>=1?' 多いところでは積雪が'+Math.round(snowCm)+'cmになる見込みです。':'';
+      if(code===75||code===86||snowCm>=10)return '明日は雪が強まり、広い範囲で吹雪になる見込みです。'+amount+'防寒対策をしっかりして、外出時は十分に気をつけてください。';
+      return '明日は雪が降る見込みです。'+amount+'暖かくして、足元に気をつけてください。';
+    }
+    if(code>=95)return '明日は雷を伴う荒れた天気になる見込みです。外出時は安全に気をつけてください。';
+    if((code>=51&&code<=67)||(code>=80&&code<=82))return '明日は雨が降る見込みです。傘を持って、足元に気をつけてください。';
+    if(cold)return '明日は'+Math.round(minTemp)+'°まで下がる見込みです。防寒対策をしっかりして、風邪をひかないよう気をつけてください。';
+    if(maxTemp!=null&&maxTemp>=28)return '明日は'+Math.round(maxTemp)+'°まで上がる見込みです。こまめに水分をとり、熱中症に気をつけてください。';
+    if(code<=1)return '明日は晴れる見込みです。';
+    if(code<=3)return '明日はくもりの見込みです。';
+    return '明日は過ごしやすい天気の見込みです。';
   }
 
   async function initGreeting(){
@@ -739,11 +744,11 @@
 
     let wLine=fallbackWeatherLine(now);
     try{
-      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&daily=weather_code,temperature_2m_min,temperature_2m_max&forecast_days=2&timezone=Asia%2FTokyo');
+      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&daily=weather_code,temperature_2m_min,temperature_2m_max,snowfall_sum&forecast_days=2&timezone=Asia%2FTokyo');
       if(resp.ok){
         const data=await resp.json();
         if(data&&data.daily&&Array.isArray(data.daily.weather_code)&&data.daily.weather_code.length>1){
-          wLine=weatherComment(Number(data.daily.weather_code[1]),Number(data.daily.temperature_2m_min?.[1]),Number(data.daily.temperature_2m_max?.[1]));
+          wLine=weatherComment(Number(data.daily.weather_code[1]),Number(data.daily.temperature_2m_min?.[1]),Number(data.daily.temperature_2m_max?.[1]),Number(data.daily.snowfall_sum?.[1]));
         }
       }
     }catch(e){}

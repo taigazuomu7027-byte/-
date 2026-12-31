@@ -1777,7 +1777,7 @@ function showNick(done){
         inp.value=palName;await go('palcade');
       }catch(e){err.textContent='Palcadeに接続できませんでした。もう一度お試しください';bpal.disabled=false}
     });
-  },1500);
+  },3000);
 }
 function syncScore(){
   const n=localStorage.getItem('shizuku_nick');if(!n||!RELAY_URL)return;
@@ -3951,24 +3951,6 @@ try{dailyCheck()}catch(e){}
 
   let started=false;
 
-  function playSpinSfx(){
-    try{
-      const AC=window.AudioContext||/** @type {any} */ (window).webkitAudioContext;
-      if(!AC)return;
-      const ctx=new AC();
-      if(ctx.state==='suspended')ctx.resume();
-      const now=ctx.currentTime;
-      const o=ctx.createOscillator(),g=ctx.createGain();
-      o.type='triangle';
-      o.frequency.setValueAtTime(180,now);
-      o.frequency.exponentialRampToValueAtTime(640,now+0.55);
-      g.gain.setValueAtTime(0.08,now);
-      g.gain.exponentialRampToValueAtTime(0.001,now+0.62);
-      o.connect(g);g.connect(ctx.destination);
-      o.start(now);o.stop(now+0.64);
-    }catch(e){}
-  }
-
   function playPikoonSfx(){
     try{
       const AC=window.AudioContext||/** @type {any} */ (window).webkitAudioContext;
@@ -4055,16 +4037,12 @@ try{dailyCheck()}catch(e){}
     playBtn.classList.add('hide');
     wrap.classList.add('moving');
 
-    // Step 1: くるって回るアニメーション
-    if(status)status.textContent='SPINNING...';
-    playSpinSfx();
-    disc.classList.add('spinning');
+    // Step 1: カセットをスロットへ差し込む
+    if(status)status.textContent='INSERTING CASSETTE';
 
-    // Step 2: Y軸回転後、そのまま真っすぐ下へ下がり、上面のスロット穴へ挿入
+    // カセットの正面を保ち、ファミコン本体へまっすぐ下に差し込む
     setTimeout(()=>{
-      disc.classList.remove('spinning');
-      disc.style.transform='';
-      if(status)status.textContent='LOADING DISC';
+      if(status)status.textContent='LOADING CASSETTE';
       if(drive)drive.classList.add('reading');
       const drv=document.getElementById('dc-drive');
       const wr=wrap.getBoundingClientRect();
@@ -4134,7 +4112,7 @@ try{dailyCheck()}catch(e){}
         }
       }
       requestAnimationFrame(tickInsert);
-    },860);
+    },0);
   }
 
   playBtn.addEventListener('click',runSequence);

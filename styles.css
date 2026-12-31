@@ -459,3 +459,9 @@ body[data-screen="editor"] #pad-show,body[data-screen="levels"] #pad-show{displa
 .dc-face::after{width:11%;height:11%;margin:-5.5% 0 0 -5.5%;border-radius:50%;background:#10162c;box-shadow:0 0 0 3px rgba(72,82,110,.9),inset 0 2px 5px rgba(0,0,0,.7)}
 #dc-disc.spinning{animation:dcSpinY .85s cubic-bezier(.35,.05,.25,1) forwards}
 #dc-wrap.moving #dc-disc.spinning{animation:dcSpinY .85s cubic-bezier(.35,.05,.25,1) forwards}
+
+/* Recent Gemini activity: only events from the last three seconds stay visible. */
+.gm-live-log{display:flex;flex-direction:column;gap:3px;width:100%;min-width:0;max-height:72px;overflow:hidden;margin-top:7px;text-align:left}
+.gm-live-log-line{display:flex;align-items:flex-start;gap:6px;min-width:0;color:rgba(190,195,205,.62);font:500 10px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;transition:opacity .15s ease}
+.gm-live-log-star{flex:none;font:700 13px/1.1 system-ui,sans-serif;background:linear-gradient(135deg,#4285f4 5%,#9b72cb 58%,#d96570);background-clip:text;-webkit-background-clip:text;color:transparent}
+.gm-live-log-text{min-width:0;overflow-wrap:anywhere}

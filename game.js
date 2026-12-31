@@ -827,6 +827,8 @@ function openSet(o){
     ];
     ld.innerHTML='<div class="gm-load-head"><svg class="gm-load-star" viewBox="0 0 24 24" width="22" height="22" fill="url(#gmSetG)"><defs><linearGradient id="gmSetG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z"/></svg><span class="gm-load-label" id="set-bin-lbl">'+bins[0]+'</span></div><div class="set-bin-sub" id="set-bin-sub">INIT SYSTEM PARAMETERS...</div><div class="gm-load-bars"><div class="gm-bar b1"></div><div class="gm-bar b2"></div><div class="gm-bar b3"></div></div><div class="gm-cmd-log" id="set-cmd-log"><div class="gm-cmd-line">'+cmds[0]+'</div></div>';
     pn.insertBefore(ld,pn.firstChild);
+    gmTraceAttach(ld);gmTrace('設定項目を展開しています');
+    const traceLabels=['表示設定を読み込んでいます','音量設定を適用しています','操作設定を確認しています'];
     const subs=['INIT SYSTEM PARAMETERS...','CALIBRATING DISPLAY ENGINE...','MOUNTING SOUND CHANNELS...','SYNCING INPUT PROFILE...'];
     let ci=0;
     _setBinTimer=setInterval(()=>{
@@ -835,6 +837,7 @@ function openSet(o){
       const lEl=document.getElementById('set-bin-lbl'),sEl=document.getElementById('set-bin-sub'),cEl=document.getElementById('set-cmd-log');
       if(lEl)lEl.textContent=bins[bi];
       if(sEl)sEl.textContent=subs[bi];
+      if(ci%3===0)gmTrace(traceLabels[Math.min(traceLabels.length-1,Math.floor(ci/3)%traceLabels.length)]);
       if(cEl&&ci<cmds.length){
         const prev=cEl.lastElementChild;
         if(prev)prev.classList.add('dim');
@@ -1208,6 +1211,36 @@ function gmStarSvgHtml(idSuffix){
     +'<path d="M14 2C14.8 9.2 18.8 13.2 26 14C18.8 14.8 14.8 18.8 14 26C13.2 18.8 9.2 14.8 2 14C9.2 13.2 13.2 9.2 14 2Z" fill="url(#'+gid+')"/>'
     +'</svg>';
 }
+var GM_RECENT_LOGS=[],GM_RECENT_LOG_TIMER=null;
+function gmTraceRender(){
+  const now=Date.now();
+  GM_RECENT_LOGS=GM_RECENT_LOGS.filter(x=>now-x.at<=3000).slice(-5);
+  const panels=document.querySelectorAll('.gm-live-log');
+  panels.forEach(panel=>{
+    panel.replaceChildren();
+    GM_RECENT_LOGS.forEach(entry=>{
+      const row=document.createElement('div');row.className='gm-live-log-line';
+      row.style.opacity=String(Math.max(.48,1-(now-entry.at)/5000));
+      const mark=document.createElement('span');mark.className='gm-live-log-star';mark.textContent='✦';mark.setAttribute('aria-hidden','true');
+      const text=document.createElement('span');text.className='gm-live-log-text';text.textContent=entry.text+'  ›';
+      row.append(mark,text);panel.appendChild(row);
+    });
+  });
+  if(!panels.length&&GM_RECENT_LOG_TIMER){clearInterval(GM_RECENT_LOG_TIMER);GM_RECENT_LOG_TIMER=null}
+}
+function gmTrace(message){
+  GM_RECENT_LOGS.push({at:Date.now(),text:String(message).slice(0,100)});
+  GM_RECENT_LOGS=GM_RECENT_LOGS.slice(-12);
+  gmTraceRender();
+}
+function gmTraceAttach(parent){
+  if(!parent)return null;
+  const panel=document.createElement('div');panel.className='gm-live-log';panel.setAttribute('aria-live','polite');
+  parent.appendChild(panel);
+  if(!GM_RECENT_LOG_TIMER)GM_RECENT_LOG_TIMER=setInterval(gmTraceRender,180);
+  gmTraceRender();
+  return panel;
+}
 function streamTextQueue(entries,opts){
   const cfg=opts||{};
   const baseMs=cfg.ms||15;
@@ -1219,6 +1252,8 @@ function streamTextQueue(entries,opts){
   const loadLabel=cfg.loadText||'考えています';
   loadEl.innerHTML=gmStarSvgHtml()+'<div class="gm-load-col"><div class="gm-load-txt"></div><div class="gm-load-bar b1"></div><div class="gm-load-bar b2"></div><div class="gm-load-bar b3"></div></div>';
   loadEl.querySelector('.gm-load-txt').textContent=loadLabel;
+  gmTraceAttach(loadEl.querySelector('.gm-load-col'));
+  gmTrace('Geminiの回答を表示しています');
 
   function clear(){if(timer){clearTimeout(timer);timer=null}}
   function removeLoader(){try{loadEl.remove()}catch(e){}}
@@ -1693,8 +1728,13 @@ function showNick(done){
   const p=popBox('Gemini',{onClose:()=>{}});
   p.box.querySelector('button').style.display='none';
   p.body.innerHTML='<div id="gm-auth-loader"><svg class="gm-auth-star" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gmAuthG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C12 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z" fill="url(#gmAuthG)"/></svg><div class="gm-auth-loading-title">Gemini</div><div class="gm-auth-loading-copy">サインイン画面を準備しています</div><div class="gm-auth-loading-track"><i></i></div></div>';
+  const authTrace=gmTraceAttach(p.body.querySelector('#gm-auth-loader'));
+  const authTraceSteps=['サインイン画面を展開しています','アカウント選択を準備しています','ニックネーム欄を準備しています'];
+  let authTraceIndex=0;gmTrace(authTraceSteps[authTraceIndex]);
+  const authTraceTimer=setInterval(()=>{authTraceIndex=(authTraceIndex+1)%authTraceSteps.length;gmTrace(authTraceSteps[authTraceIndex])},850);
   setTimeout(()=>{
-    if(!p.ov.isConnected)return;
+    clearInterval(authTraceTimer);
+    if(!p.ov.isConnected){if(authTrace)authTrace.remove();return}
     const title=p.box.querySelector('.gm-sparkle')?.parentElement?.querySelector('span');
     if(title)title.textContent='サインイン';
     function makeReply(message){
@@ -2068,8 +2108,10 @@ function showBootGeminiLoader(){
   const ov=document.createElement('div');
   ov.id='gm-boot-ov';
   ov.style.cssText='position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,#1a1f36 0%,#0b0d14 68%,#06070c 100%);transition:opacity .35s ease;pointer-events:auto';
-  ov.innerHTML='<div class="gm-pop" style="width:min(320px,84vw);padding:20px 22px;border-radius:20px;background:#131314;border:1px solid rgba(168,199,250,.18);color:#e3e3e3;font-family:system-ui,-apple-system,\'Hiragino Sans\',\'Noto Sans JP\',sans-serif"><div class="gm-load-head"><svg class="gm-load-star" viewBox="0 0 24 24" width="20" height="20" fill="url(#gmBootG)"><defs><linearGradient id="gmBootG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z"/></svg><span class="gm-load-label">考えています</span></div><div class="gm-load-bars"><div class="gm-bar b1"></div><div class="gm-bar b2"></div><div class="gm-bar b3"></div></div><div class="gm-cmd-log"><div class="gm-cmd-line dim">&gt; mount SHIZUKU.bin --boot</div><div class="gm-cmd-line">&gt; prepare manual &amp; news queue...</div></div></div>';
+  ov.innerHTML='<div class="gm-pop" style="width:min(320px,84vw);padding:20px 22px;border-radius:20px;background:#131314;border:1px solid rgba(168,199,250,.18);color:#e3e3e3;font-family:system-ui,-apple-system,\'Hiragino Sans\',\'Noto Sans JP\',sans-serif"><div class="gm-load-head"><svg class="gm-load-star" viewBox="0 0 24 24" width="20" height="20" fill="url(#gmBootG)"><defs><linearGradient id="gmBootG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z"/></svg><span class="gm-load-label">考えています</span></div><div class="gm-load-bars"><div class="gm-bar b1"></div><div class="gm-bar b2"></div><div class="gm-bar b3"></div></div></div>';
   document.body.appendChild(ov);
+  gmTraceAttach(ov.querySelector('.gm-pop'));
+  gmTrace('ディスク起動後の画面を展開しています');
 }
 function hideBootGeminiLoader(){
   const ov=document.getElementById('gm-boot-ov');
@@ -2087,6 +2129,7 @@ function startupBoot(){
     const cn=JSON.parse(localStorage.getItem('shizuku_news_cache')||'[]');
     if(Array.isArray(cn)&&(!RT.news||!RT.news.length))RT.news=cn;
   }catch(e){}
+  gmTrace('保存済みのお知らせを確認しています');
   setTimeout(()=>{
     try{newsShow()}catch(e){hideBootGeminiLoader();STARTUP_DONE=true;if(!RT.busy)rtFetch()}
   },360);
@@ -4393,7 +4436,7 @@ function aiWaiting(steps){
   if(steps.length>1)row._t=setInterval(()=>{i=(i+1)%steps.length;label.textContent=steps[i]},2200);
   const b1=document.createElement('div');b1.className='ai-bar-shim';b1.style.width='92%';
   const b2=document.createElement('div');b2.className='ai-bar-shim';b2.style.width='68%';
-  box.append(label,b1,b2);
+  box.append(label,b1,b2);gmTraceAttach(box);
   row.append(av,box);
   return row}
 function aiCard(item,tabId){
@@ -4654,7 +4697,10 @@ async function aiChat(ta,btns,msgs,left){
   const guideWithLv=curTab.lastLv
     ?(AI_GAME_GUIDE+'\n\n【このタブの現在のステージ情報】名前:'+curTab.lastLv.name+' / 横幅:'+curTab.lastLv.W+' / 敵:'+curTab.lastLv.en.length+' / バッテリー:'+curTab.lastLv.bat.length)
     :AI_GAME_GUIDE;
+  gmTrace('会話履歴をまとめています');
+  const traceTimer=setInterval(()=>gmTrace('Geminiから回答を待っています'),1100);
   try{
+    gmTrace('相談内容をGeminiへ送信しています');
     const r=await fetch(AI_RELAY_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'chat',user:aiUserKey(),messages:recent,guide:guideWithLv})});
     const d=await aiReadJson(r);
     clearInterval(pending._t);
@@ -4665,6 +4711,7 @@ async function aiChat(ta,btns,msgs,left){
     clearInterval(pending._t);
     pending.replaceWith(aiBubble(aiNetError(e),'ai'));
   }finally{
+    clearInterval(traceTimer);
     aiSetBusy(btns,false);left.textContent=aiLeftText();aiRenderTabs(msgs,left);msgs.scrollTop=msgs.scrollHeight;
   }
 }
@@ -4682,8 +4729,11 @@ async function aiMake(ta,btns,msgs,left){
     :['テーマを読み取っています…','地形を組み立てています…','敵とバッテリーを配置しています…','形式を確認しています…'];
   const pending=aiWaiting(steps);
   msgs.appendChild(pending);msgs.scrollTop=msgs.scrollHeight;
+  gmTrace('ステージの条件を整理しています');
+  const traceTimer=setInterval(()=>gmTrace(isAdjust?'ステージデータを調整しています':'ステージデータを組み立てています'),1100);
   try{
     const prompt=isAdjust?aiAdjustPrompt(tab.lastLv,theme):aiPrompt(theme);
+    gmTrace('Geminiへステージ生成を依頼しています');
     const r=await fetch(AI_RELAY_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'generateStage',user:aiUserKey(),prompt:prompt})});
     const d=await aiReadJson(r);
     clearInterval(pending._t);
@@ -4698,6 +4748,7 @@ async function aiMake(ta,btns,msgs,left){
     clearInterval(pending._t);
     pending.replaceWith(aiBubble(aiNetError(e),'ai'));
   }finally{
+    clearInterval(traceTimer);
     aiSetBusy(btns,false);left.textContent=aiLeftText();msgs.scrollTop=msgs.scrollHeight;
   }
 }

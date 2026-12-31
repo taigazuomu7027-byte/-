@@ -1121,14 +1121,15 @@ function demoTick(){
 }
 /* ===== タイトルBGM ===== */
 const TITLE_B64='./assets/audio/title-bgm.mp3';
-var TM={buf:null,src:null,gain:null,loading:0,fail:0,el:null};
+var TM={buf:null,src:null,gain:null,loading:0,fail:0,el:null,playAfter:0,fallbackTimer:0};
 function tmDecode(){TM.loading=1;try{const a=audio();fetch(TITLE_B64).then(r=>r.arrayBuffer()).then(ab=>a.decodeAudioData(ab)).then(x=>{TM.buf=x;TM.loading=0}).catch(()=>{TM.loading=0;TM.fail++;if(TM.fail>=2)tmFallback()})}catch(e){TM.loading=0;TM.fail++;if(TM.fail>=2)tmFallback()}}
-function tmFallback(){if(TM.el)return;try{TM.el=new Audio(TITLE_B64);TM.el.loop=true;TM.el.volume=Math.min(1,bgmLevel());TM.el.play().catch(()=>{})}catch(e){}}
+function tmFallback(){if(TM.el)return;const wait=Math.max(0,TM.playAfter-Date.now());if(wait){if(!TM.fallbackTimer)TM.fallbackTimer=setTimeout(()=>{TM.fallbackTimer=0;tmFallback()},wait);return}try{TM.el=new Audio(TITLE_B64);TM.el.loop=true;TM.el.volume=Math.min(1,bgmLevel());TM.el.play().catch(()=>{})}catch(e){}}
 function tmPlay(){
   if(!AUDIO_UNLOCKED||!TITLE_B64||!DISC_READY)return;
   if(document.getElementById('spec-bench-ov')||document.getElementById('ai-spec-err'))return;
   if(TM.src)return;
   const now=Date.now();
+  if(now<TM.playAfter)return;
   if(TM.el){
     if(!TM.el.paused||TM.pending||(TM.lastTry&&now-TM.lastTry<1500))return;
     TM.pending=true;TM.lastTry=now;
@@ -4146,6 +4147,9 @@ try{dailyCheck()}catch(e){}
             if(flash)flash.classList.add('go');
             playPikoonSfx();
             DISC_READY=true;
+            TM.playAfter=Date.now()+1000;
+            if(!TM.buf&&!TM.loading&&TM.fail<2)tmDecode();
+            setTimeout(()=>{if(st==='title')tmPlay()},1000);
             try{if(st==='title')tmPlay()}catch(err){}
           },barSegs.length*95+80);
           // 入ったあと 1.55秒待ってからフェードアウトで切り替え

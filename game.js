@@ -1700,7 +1700,7 @@ function showNick(done){
     p.body.innerHTML='';
     const reply=document.createElement('div');reply.className='gm-auth-reply';
     const icon=document.createElement('span');icon.className='gm-auth-reply-star';icon.textContent='✦';
-    const text=document.createElement('span');text.textContent='Palcadeのアカウント名でログインします。';
+    const text=document.createElement('span');text.textContent='ニックネームとパスワードでサインインします。';
     reply.append(icon,text);
     const inp=document.createElement('input');inp.type='text';inp.maxLength=10;inp.placeholder='ニックネーム';inp.autocomplete='nickname';inp.className='gm-auth-input';
     const pw=document.createElement('input');pw.type='password';pw.placeholder='パスワード（4文字以上）';pw.maxLength=30;pw.autocomplete='current-password';pw.className='gm-auth-input';pw.style.marginTop='8px';
@@ -1709,18 +1709,16 @@ function showNick(done){
     const bnew=document.createElement('button');bnew.type='button';bnew.textContent='新規登録';bnew.className='gm-auth-manual';
     const blog=document.createElement('button');blog.type='button';blog.textContent='ログインする';blog.className='gm-auth-manual';
     row.append(bnew,blog);
-    const bpal=document.createElement('button');bpal.type='button';bpal.textContent='Palcadeでログイン';bpal.className='gm-auth-palcade';
-    const toggle=document.createElement('button');toggle.type='button';toggle.className='gm-auth-other-toggle';toggle.textContent='他のサインイン方法';toggle.setAttribute('aria-expanded','false');
-    const manual=document.createElement('div');manual.className='gm-auth-other';manual.hidden=true;
+    const manual=document.createElement('div');manual.className='gm-auth-other';
     manual.append(inp,pw,row);
-    p.body.append(reply,bpal,toggle,err,manual);
+    p.body.append(reply,manual,err);
     function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
     async function go(mode){
-      const n=cleanNick(inp.value),pass=mode==='palcade'?'0000':pw.value;
+      const n=cleanNick(inp.value),pass=pw.value;
       if(!n){err.textContent='ニックネームを入力してください';inp.focus();return}
-      if(mode!=='palcade'&&pass.length<4){err.textContent='パスワードは4文字以上にしてください';pw.focus();return}
-      bnew.disabled=true;blog.disabled=true;bpal.disabled=true;err.textContent='確認中…';
-      const enable=()=>{bnew.disabled=false;blog.disabled=false;bpal.disabled=false};
+      if(pass.length<4){err.textContent='パスワードは4文字以上にしてください';pw.focus();return}
+      bnew.disabled=true;blog.disabled=true;err.textContent='確認中…';
+      const enable=()=>{bnew.disabled=false;blog.disabled=false};
       const h=await hashPass(n,pass);
       if(RT.state!=='ok'&&RT.state!=='none'){
         try{if(RT.busy&&RT.promise)await RT.promise;else await rtFetch()}catch(e){}
@@ -1729,10 +1727,9 @@ function showNick(done){
         err.textContent='アカウント一覧を取得できませんでした。通信を確認して、もう一度お試しください';enable();return;
       }
       const a=accFind(n);
-      if(mode==='new'||mode==='palcade'){
+      if(mode==='new'){
         if(a){
-          if(mode==='palcade'&&a.h===h){accRestore(a);finish();return}
-          err.textContent=mode==='palcade'?'この名前は登録済みです。パスワードを使ってログインしてください':'そのニックネームは使われています';enable();return;
+          err.textContent='そのニックネームは使われています';enable();return;
         }
         ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(n,h,curProg())})})
           .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
@@ -1746,37 +1743,6 @@ function showNick(done){
     }
     bnew.addEventListener('click',()=>go('new'));
     blog.addEventListener('click',()=>go('login'));
-    toggle.addEventListener('click',()=>{
-      manual.hidden=!manual.hidden;
-      toggle.setAttribute('aria-expanded',String(!manual.hidden));
-      toggle.textContent=manual.hidden?'他のサインイン方法':'閉じる';
-      if(!manual.hidden)inp.focus();
-    });
-    bpal.addEventListener('click',async()=>{
-      bpal.disabled=true;err.textContent='Palcadeの名前を確認しています…';
-      try{
-        const sdk=window.__palcade||(window.__palcadeInit?await window.__palcadeInit:null);
-        const roomName=sdk?.roomStart?.players?.find(x=>x.id===sdk?.player?.id)?.name;
-        let palName=cleanNick(sdk?.player?.name||roomName);
-        if(!palName){
-          try{
-            const rows=await sdk?.gameservice?.scores?.top?.(100);
-            const own=Array.isArray(rows)?rows.find(x=>String(x?.userId)===String(sdk?.player?.id)):null;
-            palName=cleanNick(own?.name);
-          }catch(e){}
-        }
-        if(!palName){
-          err.textContent='Palcadeから名前が届かなかったため、プレイヤー名を入力してください。';
-          inp.placeholder='Palcadeのプレイヤー名';
-          inp.value=cleanNick(localStorage.getItem('shizuku_nick'));
-          manual.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.textContent='閉じる';
-          let continuePal=document.getElementById('gm-auth-continue-palcade');
-          if(!continuePal){continuePal=document.createElement('button');continuePal.id='gm-auth-continue-palcade';continuePal.type='button';continuePal.className='gm-auth-palcade';continuePal.textContent='この名前で続ける';manual.append(continuePal);continuePal.addEventListener('click',()=>{bpal.disabled=false;go('palcade')})}
-          bpal.disabled=false;inp.focus();return;
-        }
-        inp.value=palName;await go('palcade');
-      }catch(e){err.textContent='Palcadeに接続できませんでした。もう一度お試しください';bpal.disabled=false}
-    });
   },3000);
 }
 function syncScore(){

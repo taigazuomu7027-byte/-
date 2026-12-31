@@ -1697,40 +1697,63 @@ function showNick(done){
     if(!p.ov.isConnected)return;
     const title=p.box.querySelector('.gm-sparkle')?.parentElement?.querySelector('span');
     if(title)title.textContent='サインイン';
-    p.body.innerHTML='';
-    const reply=document.createElement('div');reply.className='gm-auth-reply';
-    const icon=document.createElement('span');icon.className='gm-auth-reply-star';icon.textContent='✦';
-    const text=document.createElement('span');text.textContent='ニックネームだけで登録できます。';
-    reply.append(icon,text);
-    const inp=document.createElement('input');inp.type='text';inp.maxLength=10;inp.placeholder='ニックネーム';inp.autocomplete='nickname';inp.className='gm-auth-input';
-    const err=document.createElement('div');err.className='gm-auth-error';err.setAttribute('aria-live','assertive');
-    const row=document.createElement('div');row.className='gm-auth-row';
-    const bnew=document.createElement('button');bnew.type='button';bnew.textContent='登録してはじめる';bnew.className='gm-auth-manual';row.append(bnew);
-    p.body.append(reply,inp,row,err);
-    function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
-    async function register(){
-      const n=cleanNick(inp.value);
-      err.textContent='';err.removeAttribute('data-error');
-      if(!n){err.textContent='ニックネームを入力してください';inp.focus();return}
-      bnew.disabled=true;err.textContent='確認中…';
-      const enable=()=>{bnew.disabled=false};
-      if(RT.state!=='ok'&&RT.state!=='none'){
-        try{if(RT.busy&&RT.promise)await RT.promise;else await rtFetch()}catch(e){}
-      }
-      if(RT.state==='err'){
-        err.textContent='アカウント一覧を取得できませんでした。通信を確認して、もう一度お試しください';enable();return;
-      }
-      if(accFind(n)){
-        err.dataset.error='true';err.textContent='このニックネームは常に使用されています';enable();return;
-      }
-      const h=await hashPass(n,'');
-      ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(n,h,curProg())})})
-        .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
-        .then(c=>{try{localStorage.setItem('shizuku_nick',n);localStorage.setItem('shizuku_accid',String(c.id));localStorage.setItem('shizuku_acc_h',h);localStorage.setItem('shizuku_acc_last',JSON.stringify(curProg()))}catch(e){}RT.accounts.push({id:c.id,n:n,h:h,prog:curProg()});finish()})
-        .catch(e=>{err.textContent='登録できませんでした（'+(e&&e.message?e.message:e)+'）';enable()});
+    function makeReply(message){
+      const reply=document.createElement('div');reply.className='gm-auth-reply';
+      const icon=document.createElement('span');icon.className='gm-auth-reply-star';icon.textContent='✦';
+      const text=document.createElement('span');text.textContent=message;reply.append(icon,text);return reply;
     }
-    bnew.addEventListener('click',register);
-    inp.addEventListener('keydown',e=>{if(e.key==='Enter')register()});
+    function showChoices(){
+      p.body.innerHTML='';
+      p.body.appendChild(makeReply('新規登録かログインを選んでください。ログインするとGitHubに保存した進行状況を読み込みます。'));
+      const choices=document.createElement('div');choices.className='gm-auth-choice-row';
+      const create=document.createElement('button');create.type='button';create.className='gm-auth-choice';create.textContent='新規';
+      const login=document.createElement('button');login.type='button';login.className='gm-auth-choice';login.textContent='ログイン';
+      choices.append(create,login);p.body.appendChild(choices);
+      create.addEventListener('click',()=>showNickname('new'));
+      login.addEventListener('click',()=>showNickname('login'));
+    }
+    function showNickname(mode){
+      p.body.innerHTML='';
+      p.body.appendChild(makeReply(mode==='new'?'新しく使うニックネームを入力してください。':'登録済みのニックネームを入力してください。'));
+      const inp=document.createElement('input');inp.type='text';inp.maxLength=10;inp.placeholder='ニックネーム';inp.autocomplete='nickname';inp.className='gm-auth-input';
+      const err=document.createElement('div');err.className='gm-auth-error';err.setAttribute('aria-live','assertive');
+      const row=document.createElement('div');row.className='gm-auth-row';
+      const submit=document.createElement('button');submit.type='button';submit.textContent=mode==='new'?'登録してはじめる':'ログイン';submit.className='gm-auth-manual';
+      const back=document.createElement('button');back.type='button';back.textContent='戻る';back.className='gm-auth-manual';row.append(submit,back);
+      p.body.append(inp,row,err);back.addEventListener('click',showChoices);
+      function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
+      async function continueWithNickname(){
+        const n=cleanNick(inp.value);
+        err.textContent='';err.removeAttribute('data-error');
+        if(!n){err.textContent='ニックネームを入力してください';inp.focus();return}
+        submit.disabled=true;err.textContent='GitHubのアカウントを確認しています…';
+        const enable=()=>{submit.disabled=false};
+        let sdk=null;
+        try{sdk=window.__palcade||(window.__palcadeInit?await window.__palcadeInit:null)}catch(e){}
+        if(!sdk?.gameservice?.save){err.textContent='Palcadeの保存領域に接続できませんでした。もう一度お試しください';enable();return}
+        window.__palcade=sdk;
+        try{if(RT.busy&&RT.promise)await RT.promise;else await rtFetch()}catch(e){}
+        if(RT.state==='err'){
+          err.textContent='GitHubのアカウントを取得できませんでした。通信を確認して、もう一度お試しください';enable();return;
+        }
+        const account=accFind(n);
+        if(mode==='new'){
+          if(account){err.dataset.error='true';err.textContent='このニックネームは常に使用されています';enable();return}
+          const h=await hashPass(n,'');
+          ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(n,h,curProg())})})
+            .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+            .then(c=>{try{localStorage.setItem('shizuku_nick',n);localStorage.setItem('shizuku_accid',String(c.id));localStorage.setItem('shizuku_acc_h',h);localStorage.setItem('shizuku_acc_last',JSON.stringify(curProg()))}catch(e){}RT.accounts.push({id:c.id,n:n,h:h,prog:curProg()});finish()})
+            .catch(e=>{err.textContent='登録できませんでした（'+(e&&e.message?e.message:e)+'）';enable()});
+          return;
+        }
+        if(!account){err.dataset.error='true';err.textContent='このニックネームのアカウントは見つかりませんでした';enable();return}
+        accRestore(account);finish();
+      }
+      submit.addEventListener('click',continueWithNickname);
+      inp.addEventListener('keydown',e=>{if(e.key==='Enter')continueWithNickname()});
+      inp.focus();
+    }
+    showChoices();
   },3000);
 }
 function syncScore(){
@@ -2023,7 +2046,7 @@ function accountSaveNow(){
 var AT_LAST=0;
 function accountTouch(){const wait=Math.max(700,8000-(Date.now()-AT_LAST));clearTimeout(AT_T);AT_T=setTimeout(()=>{AT_LAST=Date.now();accountSaveNow()},wait)}
 function accountSave(){accountTouch()}
-function accFind(n){let f=null;(RT.accounts||[]).forEach(a=>{if(a.n===n)f=a});return f}
+function accFind(n){const key=cleanNick(n).toLowerCase();let f=null;(RT.accounts||[]).forEach(a=>{if(cleanNick(a.n).toLowerCase()===key)f=a});return f}
 
 var OFF_EL=null;
 function offlineUpdate(){

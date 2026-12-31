@@ -1,5 +1,5 @@
 const C=document.getElementById('c');let X=C.getContext('2d');
-let S=4;const AS=4;/* 元のドット絵の拡大率（表示サイズ用・固定） */const T=16,H=14,VH=224,VER='V13.1';/* ★更新ルール：HTMLを更新するたびに、このVERを+0.1する（V3.2→V3.3→V3.4…）。タイトル画面右下に表示される */let VW=398,NT=26,ratio='16:9',setOpen=0,W=190,GOAL=182;
+let S=4;const AS=4;/* 元のドット絵の拡大率（表示サイズ用・固定） */const T=16,H=14,VH=224,VER='V13.2';/* ★更新ルール：HTMLを更新するたびに、このVERを+0.1する（V3.2→V3.3→V3.4…）。タイトル画面右下に表示される */let VW=398,NT=26,ratio='16:9',setOpen=0,W=190,GOAL=182;
 const SPD=[.95,1.1,1.25,1.35],JMP=[1,1,1,1.08],CPU=['Core i5 6th Gen','Core i5 8th Gen','Core i7 8th Gen','Ryzen 9 9950X'];
 const PW=12,PH=30,CH=20,SW=176,SH=144,SCV=[100,200,400,500,800,1000,2000,4000,5000,8000],TL={1:400,2:300,3:360,4:360,5:360,6:360};
 const JF='"Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,sans-serif';
@@ -3928,6 +3928,24 @@ try{dailyCheck()}catch(e){}
 
   let started=false;
 
+  function playSpinSfx(){
+    try{
+      const AC=window.AudioContext||/** @type {any} */ (window).webkitAudioContext;
+      if(!AC)return;
+      const ctx=new AC();
+      if(ctx.state==='suspended')ctx.resume();
+      const now=ctx.currentTime;
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='triangle';
+      o.frequency.setValueAtTime(180,now);
+      o.frequency.exponentialRampToValueAtTime(640,now+0.55);
+      g.gain.setValueAtTime(0.08,now);
+      g.gain.exponentialRampToValueAtTime(0.001,now+0.62);
+      o.connect(g);g.connect(ctx.destination);
+      o.start(now);o.stop(now+0.64);
+    }catch(e){}
+  }
+
   function playPikoonSfx(){
     try{
       const AC=window.AudioContext||/** @type {any} */ (window).webkitAudioContext;
@@ -4014,12 +4032,15 @@ try{dailyCheck()}catch(e){}
     playBtn.classList.add('hide');
     wrap.classList.add('moving');
 
-    // Step 1: カセットをスロットへ差し込む
-    if(status)status.textContent='INSERTING CASSETTE';
+    // ディスクが一度回転してからスロットへ入る
+    if(status)status.textContent='SPINNING...';
+    playSpinSfx();
+    disc.classList.add('spinning');
 
-    // カセットの正面を保ち、ファミコン本体へまっすぐ下に差し込む
     setTimeout(()=>{
-      if(status)status.textContent='LOADING CASSETTE';
+      disc.classList.remove('spinning');
+      disc.style.transform='';
+      if(status)status.textContent='LOADING DISC';
       if(drive)drive.classList.add('reading');
       const drv=document.getElementById('dc-drive');
       const wr=wrap.getBoundingClientRect();
@@ -4089,7 +4110,7 @@ try{dailyCheck()}catch(e){}
         }
       }
       requestAnimationFrame(tickInsert);
-    },0);
+    },860);
   }
 
   playBtn.addEventListener('click',runSequence);

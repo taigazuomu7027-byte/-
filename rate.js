@@ -8,18 +8,24 @@
   const backBtn=document.getElementById('rate-back');
 
   function place(){
-    const show=(typeof st!=='undefined'&&st==='title'&&RT.state==='ok'&&view.style.display!=='block');
+    const cmtOv=document.getElementById('ingame-cmt-ov');
+    const show=(typeof st!=='undefined'&&st==='title'&&!setOpen&&!MANUAL_OPEN&&!NEWS_OPEN&&view.style.display!=='block'&&!cmtOv&&document.getElementById('tap-start')===null);
     if(!show){btn.style.display='none';return}
     const r=cv.getBoundingClientRect();
-    const sx=r.width/LW, sy=r.height/LH;
+    const _vw=(typeof VW!=='undefined'&&VW)?VW:LW;
+    const _vh=(typeof VH!=='undefined'&&VH)?VH:LH;
+    const _ox=(_vw-256)/2;
+    const sx=r.width/_vw, sy=r.height/_vh;
     btn.style.display='block';
-    btn.style.left=(r.left+80*sx)+'px';      // 評価の文字の右
-    btn.style.top=(r.top+184*sy)+'px';       // ☆の行（y=200）の少し上
-    btn.style.height=(8*sy)+'px';
-    btn.style.fontSize=(6*sy)+'px';
-    btn.style.lineHeight=(8*sy)+'px';
-    btn.style.padding='0 '+(2*sx)+'px';
-    btn.style.width='auto';
+    btn.style.left=(r.left+(_ox+150)*sx)+'px';
+    btn.style.top=(r.top+156*sy)+'px';
+    btn.style.width=(96*sx)+'px';
+    btn.style.height=(24*sy)+'px';
+    btn.style.opacity='0';
+    btn.style.background='transparent';
+    btn.style.border='0';
+    btn.style.padding='0';
+    btn.style.cursor='pointer';
   }
 
   function waitThenRender(){
@@ -111,6 +117,7 @@
   backBtn.addEventListener('click',()=>{view.style.display='none'});
   setInterval(place,150);
 })();
+;
 (async function(){
   const b=document.getElementById('save-full');
   let dl=null;
@@ -135,4 +142,811 @@
   if(!navigator.maxTouchPoints)setHide(true);
   window.addEventListener('keydown',e=>{if(!e.isTrusted||manual)return;setHide(true)},true);
   document.getElementById('pad-show').addEventListener('click',()=>{manual=true;setHide(false)});
+})();
+;
+/* === 起動時からのFPS監視：15FPS以下でスペック不足表示／32bit時40FPS未満で16bit提案 === */
+(function(){
+  const FATAL_FPS_THRESHOLD=15;   // これ以下なら「スペック不足の為、読み込むことが出来ません」
+  const LOW_FPS_THRESHOLD=40;     // 32bitプレイ中にこれ未満が続くと16bitモードを提案
+  const SAMPLE_MS=1500;           // 計測ウィンドウ
+  const BOOT_WARMUP_MS=2000;      // ページ起動直後の初回デコード待機
+  const DEPTH_WARMUP_MS=3200;     // 32bit切替直後のスパイク無視
+  const NEEDED_BAD_WINDOWS=2;     // 連続2回（約3秒）で判定
+  const COOLDOWN_MS=120000;       // 「いいえ」後の再提案待ち（2分）
+
+  const bootAt=performance.now();
+  let lastTs=0,winStart=0,winFrames=0;
+  let fatalBad=0,lowBad=0;
+  let fatalShown=false,fatalIgnored=false,modalOpen=false;
+  let lastDepthSeen=null,depthWarmupUntil=0,cooldownUntil=0;
+
+  function showPerfToast(msg){
+    const t=document.createElement('div');
+    t.textContent=msg;
+    t.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9990;background:rgba(16,24,44,.94);color:#e8f2ff;border:1px solid rgba(138,180,248,.45);border-radius:999px;padding:10px 20px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none;transition:opacity .25s ease';
+    document.body.appendChild(t);
+    setTimeout(()=>{t.style.opacity='0';setTimeout(()=>{try{t.remove()}catch(e){}},260)},2200);
+  }
+
+  function showFatalSpecError(fpsVal){
+    if(fatalShown||document.getElementById('ai-spec-err'))return;
+    fatalShown=true;
+    const prev=document.getElementById('ai-fps-ov');
+    if(prev)try{prev.remove()}catch(e){}
+    const ov=document.createElement('div');
+    ov.id='ai-spec-err';
+    ov.style.cssText='position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 40%,#1d1522 0%,#0b0d14 68%,#05060a 100%);opacity:0;transition:opacity .25s ease';
+
+    const box=document.createElement('div');
+    box.className='gm-pop';
+    box.style.cssText='width:min(92vw,400px);border-radius:22px;padding:24px 22px;box-sizing:border-box;text-align:center;color:#f3f4f6;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif';
+
+    const badge=document.createElement('div');
+    badge.innerHTML='<i class="gm-sparkle">✦</i>Gemini · FPS ' + Math.round(fpsVal);
+    badge.style.cssText='display:inline-flex;align-items:center;margin-bottom:14px;padding:3px 11px;border-radius:999px;background:rgba(248,113,113,.14);border:1px solid rgba(248,113,113,.38);color:#fca5a5;font-size:11px;font-weight:700;letter-spacing:.04em';
+
+    const msg=document.createElement('div');
+    msg.style.cssText='font-size:17px;font-weight:700;line-height:1.55;color:#ffffff;margin-bottom:20px;text-shadow:1px 1px 0 #24182a,2px 2px 0 #160e1a,3px 3px 0 #0a060c';
+
+    const btnRow=document.createElement('div');
+    btnRow.style.cssText='display:flex;flex-direction:column;gap:10px';
+
+    const contBtn=document.createElement('button');
+    contBtn.type='button';contBtn.textContent='プレイを続けます';
+    contBtn.style.cssText='width:100%;background:linear-gradient(100deg,#3b82f6 0%,#7c6ad6 58%,#c95e75 100%);color:#fff;border:0;border-radius:999px;padding:11px 18px;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(66,133,244,.35)';
+
+    const exitBtn=document.createElement('button');
+    exitBtn.type='button';exitBtn.textContent='ゲームを終了します';
+    exitBtn.style.cssText='width:100%;background:#282a32;color:#e5e7eb;border:1px solid #3f4452;border-radius:999px;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer';
+
+    let errStream=null;
+    contBtn.addEventListener('click',()=>{
+      if(errStream)errStream.stop();
+      fatalIgnored=true;
+      ov.style.opacity='0';
+      setTimeout(()=>{try{ov.remove()}catch(e){}},220);
+    });
+
+    exitBtn.addEventListener('click',()=>{
+      if(errStream)errStream.stop();
+      try{if(typeof tmStop==='function')tmStop()}catch(e){}
+      try{if(typeof mpStop==='function')mpStop()}catch(e){}
+      try{window.close()}catch(e){}
+      ov.textContent='';
+      const endBox=document.createElement('div');
+      endBox.className='gm-pop';
+      endBox.style.cssText='width:min(92vw,360px);border-radius:20px;padding:24px 20px;text-align:center;color:#e5e7eb;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif';
+      const endMsg=document.createElement('div');
+      endMsg.style.cssText='font-size:15px;font-weight:600;line-height:1.6';
+      endBox.appendChild(endMsg);
+      ov.appendChild(endBox);
+      const bye='ゲームを終了しました。このタブを閉じてください。';
+      if(typeof streamTextQueue==='function')streamTextQueue([{el:endMsg,text:bye,chars:Array.from(bye)}],{ms:16});
+      else endMsg.textContent=bye;
+    });
+
+    btnRow.append(contBtn,exitBtn);
+    box.append(badge,msg,btnRow);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    requestAnimationFrame(()=>{ov.style.opacity='1'});
+
+    const textStr='スペック不足の為、読み込むことが出来ません';
+    if(typeof streamTextQueue==='function'){
+      errStream=streamTextQueue([{el:msg,text:textStr,chars:Array.from(textStr)}],{ms:18});
+    }else{
+      msg.textContent=textStr;
+    }
+  }
+
+  function showFpsPrompt(fpsVal){
+    if(fatalShown||modalOpen||document.getElementById('ai-fps-ov'))return;
+    modalOpen=true;
+    const ov=document.createElement('div');
+    ov.id='ai-fps-ov';
+    ov.style.cssText='position:fixed;inset:0;z-index:9980;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,10,20,.48);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity .2s ease';
+
+    const box=document.createElement('div');
+    box.className='gm-pop';
+    box.style.cssText='width:min(92vw,360px);border-radius:20px;padding:18px 20px;box-sizing:border-box;color:#ececf1;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;transform:translateY(8px) scale(.97);transition:transform .2s cubic-bezier(.22,1,.36,1)';
+
+    const tag=document.createElement('div');
+    tag.innerHTML='<i class="gm-sparkle">✦</i>Gemini · FPS ' + Math.round(fpsVal);
+    tag.style.cssText='display:inline-block;margin-bottom:10px;padding:2px 9px;border-radius:999px;background:rgba(138,180,248,.16);border:1px solid rgba(138,180,248,.32);color:#a8c7fa;font-size:11px;font-weight:600';
+
+    const q1=document.createElement('div');
+    q1.style.cssText='font-size:16px;font-weight:700;color:#ffffff;margin-bottom:6px;text-shadow:1px 1px 0 #1a2034,2px 2px 0 #121726,3px 3px 0 #0a0d16';
+
+    const q2=document.createElement('div');
+    q2.style.cssText='font-size:13.5px;color:#d6d8dd;line-height:1.6;margin-bottom:16px';
+
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;justify-content:flex-end;gap:10px';
+
+    const noBtn=document.createElement('button');
+    noBtn.type='button';noBtn.textContent='いいえ';
+    noBtn.style.cssText='background:#2b2f3c;color:#e3e5ea;border:1px solid #3f4558;border-radius:999px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer';
+
+    const yesBtn=document.createElement('button');
+    yesBtn.type='button';yesBtn.textContent='はい';
+    yesBtn.style.cssText='background:linear-gradient(100deg,#3b82f6 0%,#6366f1 100%);color:#fff;border:0;border-radius:999px;padding:9px 22px;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(59,130,246,.38)';
+
+    let stRef=null;
+    function close(){
+      if(stRef)stRef.stop();
+      ov.style.opacity='0';
+      box.style.transform='translateY(8px) scale(.97)';
+      setTimeout(()=>{try{ov.remove()}catch(e){}modalOpen=false},200);
+    }
+
+    noBtn.addEventListener('click',()=>{
+      cooldownUntil=performance.now()+COOLDOWN_MS;
+      lowBad=0;
+      close();
+    });
+
+    yesBtn.addEventListener('click',()=>{
+      try{
+        if(typeof setDepth==='function')setDepth('16',true);
+      }catch(e){}
+      lowBad=0;
+      close();
+      showPerfToast('16bitモードに変更しました');
+    });
+
+    row.append(noBtn,yesBtn);
+    box.append(tag,q1,q2,row);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    requestAnimationFrame(()=>{ov.style.opacity='1';box.style.transform='none'});
+
+    if(typeof streamTextQueue==='function'){
+      stRef=streamTextQueue([
+        {el:q1,text:'動作が重いですか？',chars:Array.from('動作が重いですか？')},
+        {el:q2,text:'16bitモードを推奨します。設定を変更しますか？',chars:Array.from('16bitモードを推奨します。設定を変更しますか？')}
+      ],{ms:16});
+    }else{
+      q1.textContent='動作が重いですか？';
+      q2.textContent='16bitモードを推奨します。設定を変更しますか？';
+    }
+  }
+
+  function tickFps(now){
+    if(fatalShown)return;
+    requestAnimationFrame(tickFps);
+    const curDepth=(typeof DEPTH!=='undefined')?DEPTH:null;
+    if(curDepth!==lastDepthSeen){
+      lastDepthSeen=curDepth;
+      lowBad=0;
+      depthWarmupUntil=now+DEPTH_WARMUP_MS;
+      if(curDepth==='32')cooldownUntil=0;
+    }
+    if(lastTs===0){lastTs=now;winStart=now;return}
+    const dt=now-lastTs;lastTs=now;
+    // バックグラウンドタブ復帰時の極端な空白のみ除外（15FPS判定のため上限は1000ms）
+    if(dt<=0||dt>1000||document.hidden){
+      winStart=now;winFrames=0;return;
+    }
+    if(now<bootAt+BOOT_WARMUP_MS){
+      winStart=now;winFrames=0;return;
+    }
+    winFrames++;
+    const elapsed=now-winStart;
+    if(elapsed>=SAMPLE_MS){
+      const fps=(winFrames*1000)/elapsed;
+      winStart=now;winFrames=0;
+      // 1) 起動直後から常時監視：15FPS以下ならスペック不足エラー表示
+      if(!fatalIgnored&&fps<=FATAL_FPS_THRESHOLD){
+        fatalBad++;
+        if(fatalBad>=NEEDED_BAD_WINDOWS){
+          showFatalSpecError(fps);
+          return;
+        }
+      }else{
+        fatalBad=0;
+      }
+      // 2) 32bitプレイ中：40FPS未満が続いたら16bit切り替えを提案
+      const playing=(typeof st==='undefined')||st==='play';
+      if(curDepth==='32'&&playing&&!modalOpen&&now>=depthWarmupUntil&&now>=cooldownUntil){
+        if(fps<LOW_FPS_THRESHOLD){
+          lowBad++;
+          if(lowBad>=NEEDED_BAD_WINDOWS){
+            lowBad=0;
+            showFpsPrompt(fps);
+          }
+        }else{
+          lowBad=0;
+        }
+      }else{
+        lowBad=0;
+      }
+    }
+  }
+  requestAnimationFrame(tickFps);
+})();
+;
+/* === ディスク画面右下：「スペックが低いデバイスの方」15秒フラッシュレート計測 === */
+(function(){
+  const BENCH_MS=15000;
+
+  function addBenchButton(){
+    const ov=document.getElementById('tap-start');
+    if(!ov||document.getElementById('dc-lowspec-btn'))return;
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.id='dc-lowspec-btn';
+    btn.textContent='スペックが低いデバイスの方';
+    btn.style.cssText='position:fixed;right:14px;bottom:14px;z-index:9560;background:rgba(18,24,42,.88);color:#cfe0ff;border:1px solid rgba(125,211,252,.42);border-radius:999px;padding:9px 14px;font-size:11px;font-weight:600;letter-spacing:.03em;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);transition:transform .12s ease,background .15s ease,filter .15s ease';
+    btn.addEventListener('pointerenter',()=>{btn.style.filter='brightness(1.15)'});
+    btn.addEventListener('pointerleave',()=>{btn.style.filter='none'});
+    btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();runSpecBench()});
+    ov.appendChild(btn);
+  }
+
+  function pickRecommend(avgFps,lateFps){
+    // 後半の高負荷時の伸びも含めて判定
+    const scoreFps=avgFps*0.45+lateFps*0.55;
+    if(scoreFps>=50)return '32';
+    if(scoreFps>=34)return '16';
+    return '8';
+  }
+
+  function runSpecBench(){
+    if(document.getElementById('spec-bench-ov'))return;
+    const ov=document.createElement('div');
+    ov.id='spec-bench-ov';
+    ov.style.cssText='position:fixed;inset:0;z-index:10040;background:#070a14;display:flex;flex-direction:column;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#eef2ff';
+
+    // 上部HUDバー
+    const hud=document.createElement('div');
+    hud.style.cssText='flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:rgba(12,18,34,.92);border-bottom:1px solid rgba(138,180,248,.28);z-index:2';
+    const title=document.createElement('div');
+    title.textContent='フラッシュレート計測中…';
+    title.style.cssText='font-size:13px;font-weight:700;color:#93c5fd';
+    const stats=document.createElement('div');
+    stats.textContent='FPS: -- / 残り 15.0s';
+    stats.style.cssText='font-size:12px;font-weight:600;color:#e2e8f0;font-variant-numeric:tabular-nums';
+    hud.append(title,stats);
+
+    const progWrap=document.createElement('div');
+    progWrap.style.cssText='flex:none;height:5px;background:#161e34;width:100%';
+    const progBar=document.createElement('div');
+    progBar.style.cssText='height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#818cf8,#f472b6);transition:width .08s linear';
+    progWrap.appendChild(progBar);
+
+    const cv=document.createElement('canvas');
+    cv.id='spec-bench-cv';
+    cv.style.cssText='flex:1;width:100%;height:100%;display:block';
+
+    ov.append(hud,progWrap,cv);
+    document.body.appendChild(ov);
+
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    let W=0,H=0,cols=1,rows=1,cell=36;
+    function resize(){
+      const r=cv.getBoundingClientRect();
+      W=Math.max(1,Math.floor(r.width));
+      H=Math.max(1,Math.floor(r.height));
+      cv.width=Math.floor(W*dpr);
+      cv.height=Math.floor(H*dpr);
+      cell=Math.max(28,Math.min(48,Math.floor(W/10)));
+      cols=Math.max(1,Math.floor(W/cell));
+      rows=Math.max(1,Math.floor(H/cell));
+    }
+    resize();
+    const ctx=cv.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+
+    // 表示に使うゲーム内画像（優先：Shizuku顔アイコン → ?ブロック → 代替チップ）
+
+    let cursor=0,totalDrawn=0,frames=0,lateFrames=0,lateTime=0,lastPipTs=0;
+    try{if(typeof tmStop==='function')tmStop()}catch(e){}
+    let startTs=performance.now(),lastTs=startTs,rafId=0,done=false;
+    let fpsAcc=0,fpsCnt=0,dispFps=60;
+
+    // 実際のゲームと同じ3Dブロック（上面・側面・斜め落ち影）を描いて実負荷で計測
+    const B3_PALETTES=[
+      {front:'#b85a2e',top:'#f5bfa0',side:'#6b341c',mark:'brick'},   // レンガ
+      {front:'#f2ad2e',top:'#ffe28a',side:'#9c6012',mark:'q'},       // ハテナブロック
+      {front:'#7f93ad',top:'#bfd2e8',side:'#344259',mark:'iron'},    // 鉄床（城）
+      {front:'#8f6544',top:'#f5faff',side:'#5c3e24',mark:'ground'}   // 地面ブロック
+    ];
+    function drawOneTile(idx){
+      const col=idx%cols;
+      const row=Math.floor(idx/cols)%rows;
+      const sz=Math.max(18,Math.floor(cell*0.66));
+      const dx=Math.max(4,Math.round(sz*0.20));
+      const dy=Math.max(5,Math.round(sz*0.24));
+      const sx=Math.max(4,Math.round(sz*0.24));
+      const sy=Math.max(6,Math.round(sz*0.30));
+      const x=col*cell+Math.floor((cell-sz)/2)-1;
+      const y=row*cell+Math.floor((cell-sz)/2)+2;
+      const pal=B3_PALETTES[idx%B3_PALETTES.length];
+
+      // 1) 右下への斜め落ち影
+      ctx.fillStyle='rgba(2,6,18,.42)';
+      ctx.beginPath();
+      ctx.moveTo(x+sz,y);
+      ctx.lineTo(x+sz+sx,y+sy);
+      ctx.lineTo(x+sz+sx,y+sz+sy);
+      ctx.lineTo(x+sx,y+sz+sy);
+      ctx.lineTo(x,y+sz);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2) 上面（斜め押し出し）
+      ctx.fillStyle=pal.top;
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      ctx.lineTo(x+dx,y-dy);
+      ctx.lineTo(x+sz+dx,y-dy);
+      ctx.lineTo(x+sz,y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle='rgba(0,0,0,.38)';ctx.lineWidth=.8;ctx.stroke();
+
+      // 3) 右側面（斜め押し出し）
+      ctx.fillStyle=pal.side;
+      ctx.beginPath();
+      ctx.moveTo(x+sz,y);
+      ctx.lineTo(x+sz+dx,y-dy);
+      ctx.lineTo(x+sz+dx,y+sz-dy);
+      ctx.lineTo(x+sz,y+sz);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle='rgba(0,0,0,.42)';ctx.lineWidth=.8;ctx.stroke();
+
+      // 4) 正面フェイス＋模様
+      ctx.fillStyle=pal.front;
+      ctx.fillRect(x,y,sz,sz);
+      if(pal.mark==='brick'){
+        ctx.fillStyle='rgba(60,22,8,.55)';
+        ctx.fillRect(x,y+Math.floor(sz*.33),sz,1.2);
+        ctx.fillRect(x,y+Math.floor(sz*.66),sz,1.2);
+        ctx.fillRect(x+Math.floor(sz*.5),y,1.2,Math.floor(sz*.33));
+        ctx.fillRect(x+Math.floor(sz*.25),y+Math.floor(sz*.33),1.2,Math.floor(sz*.33));
+        ctx.fillRect(x+Math.floor(sz*.75),y+Math.floor(sz*.33),1.2,Math.floor(sz*.33));
+        ctx.fillRect(x+Math.floor(sz*.5),y+Math.floor(sz*.66),1.2,sz-Math.floor(sz*.66));
+      }else if(pal.mark==='q'){
+        ctx.fillStyle='#5c3206';
+        ctx.font='bold '+Math.max(10,Math.round(sz*.68))+'px monospace';
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText('?',x+sz/2+.5,y+sz/2+1);
+        ctx.fillStyle='#fff6cc';
+        ctx.fillText('?',x+sz/2,y+sz/2);
+      }else if(pal.mark==='iron'){
+        ctx.fillStyle='rgba(255,255,255,.26)';
+        ctx.fillRect(x+2,y+2,2,2);ctx.fillRect(x+sz-4,y+2,2,2);
+        ctx.fillRect(x+2,y+sz-4,2,2);ctx.fillRect(x+sz-4,y+sz-4,2,2);
+      }else if(pal.mark==='ground'){
+        ctx.fillStyle='#46b846';
+        ctx.fillRect(x,y,sz,Math.max(3,Math.floor(sz*.26)));
+      }
+      ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=.9;
+      ctx.strokeRect(x+.4,y+.4,sz-.8,sz-.8);
+      ctx.fillStyle='rgba(255,255,255,.32)';
+      ctx.fillRect(x+1,y+1,sz-2,1);
+
+      totalDrawn++;
+    }
+
+    function showResult(avgFps,lateFps,rec){
+      done=true;
+      cancelAnimationFrame(rafId);
+      progBar.style.width='100%';
+      title.textContent='計測完了';
+      stats.textContent='平均 '+Math.round(avgFps)+' FPS / 終盤 '+Math.round(lateFps)+' FPS';
+
+      const modal=document.createElement('div');
+      modal.id='spec-bench-modal';
+      modal.style.cssText='position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(5,8,18,.68);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);opacity:0;transition:opacity .22s ease';
+
+      const box=document.createElement('div');
+      box.className='gm-pop';
+      box.style.cssText='width:min(92vw,370px);border-radius:20px;padding:22px 20px;box-sizing:border-box;text-align:center;color:#f1f5f9';
+
+      const badge=document.createElement('div');
+      badge.innerHTML='<i class="gm-sparkle">✦</i>計測結果 · '+Math.round(avgFps)+' FPS（描画 '+totalDrawn+' 枚）';
+      badge.style.cssText='display:inline-block;margin-bottom:12px;padding:3px 10px;border-radius:999px;background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.36);color:#7dd3fc;font-size:11px;font-weight:700';
+
+      const recText=document.createElement('div');
+      recText.style.cssText='font-size:20px;font-weight:800;color:#ffffff;margin-bottom:10px;text-shadow:1px 1px 0 #1f2844,2px 2px 0 #151b30,3px 3px 0 #0a0d18';
+
+      const sub=document.createElement('div');
+      sub.textContent='平均 '+Math.round(avgFps)+' FPS / 高負荷時 '+Math.round(lateFps)+' FPS の結果をもとに判定しました。';
+      sub.style.cssText='font-size:12.5px;color:#cbd5e1;line-height:1.55;margin-bottom:18px';
+
+      const row=document.createElement('div');
+      row.style.cssText='display:flex;justify-content:center;gap:10px;flex-wrap:wrap';
+
+      const closeBtn=document.createElement('button');
+      closeBtn.type='button';closeBtn.textContent='とじる';
+      closeBtn.style.cssText='background:#2b3142;color:#e2e8f0;border:1px solid #434c66;border-radius:999px;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer';
+      closeBtn.addEventListener('click',()=>{try{modal.remove();ov.remove()}catch(e){}});
+
+      const applyBtn=document.createElement('button');
+      applyBtn.type='button';applyBtn.textContent=rec+'bitに設定して戻る';
+      applyBtn.style.cssText='background:linear-gradient(100deg,#3b82f6 0%,#6366f1 100%);color:#fff;border:0;border-radius:999px;padding:10px 20px;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(59,130,246,.42)';
+      applyBtn.addEventListener('click',()=>{
+        try{if(typeof setDepth==='function')setDepth(rec,true)}catch(e){}
+        try{modal.remove();ov.remove()}catch(e){}
+      });
+
+      row.append(closeBtn,applyBtn);
+      box.append(badge,recText,sub,row);
+      modal.appendChild(box);
+      document.body.appendChild(modal);
+      requestAnimationFrame(()=>{modal.style.opacity='1'});
+
+      const msgStr=rec+'bitをおすすめします。';
+      if(typeof streamTextQueue==='function'){
+        streamTextQueue([{el:recText,text:msgStr,chars:Array.from(msgStr)}],{ms:22});
+      }else{
+        recText.textContent=msgStr;
+      }
+    }
+
+    function step(now){
+      if(done)return;
+      const elapsed=now-startTs;
+      const dt=Math.max(1,now-lastTs);
+      lastTs=now;
+      frames++;
+      const instFps=Math.min(240,1000/dt);
+      fpsAcc+=instFps;fpsCnt++;
+      if(elapsed>=BENCH_MS*0.65){lateFrames++;lateTime+=dt}
+
+      // 徐々に速度を上げる（序盤: 1〜3枚/F → 中盤: 6〜18枚/F → 終盤: 最大56枚/F）
+      const tNorm=Math.min(1,elapsed/BENCH_MS);
+      // ブロックが出現するリズムに合わせて選択音（pip）を鳴らす（加速に合わせて間隔を短縮）
+      const pipInterval=Math.max(55,190-tNorm*135);
+      if(now-lastPipTs>=pipInterval){
+        lastPipTs=now;
+        try{if(typeof uiPlay==='function')uiPlay('pip')}catch(e){}
+      }
+      const burst=Math.max(1,Math.round(1+Math.pow(tNorm,2.15)*55));
+      for(let i=0;i<burst;i++){
+        drawOneTile(cursor++);
+        if(cursor>=cols*rows){
+          cursor=0;
+          ctx.fillStyle='rgba(7,10,20,.26)';
+          ctx.fillRect(0,0,W,H);
+        }
+      }
+
+      if(fpsCnt>=8){
+        dispFps=fpsAcc/fpsCnt;
+        fpsAcc=0;fpsCnt=0;
+      }
+      const rem=Math.max(0,(BENCH_MS-elapsed)/1000);
+      stats.textContent='FPS: '+Math.round(dispFps)+' / 描画 '+totalDrawn+' / 残り '+rem.toFixed(1)+'s';
+      progBar.style.width=(tNorm*100).toFixed(1)+'%';
+
+      if(elapsed>=BENCH_MS){
+        const avgFps=(frames*1000)/Math.max(1,elapsed);
+        const lateFps=lateTime>0?(lateFrames*1000)/lateTime:avgFps;
+        const rec=pickRecommend(avgFps,lateFps);
+        showResult(avgFps,lateFps,rec);
+        return;
+      }
+      rafId=requestAnimationFrame(step);
+    }
+    rafId=requestAnimationFrame(step);
+  }
+
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addBenchButton);
+  else addBenchButton();
+  setTimeout(addBenchButton,200);
+})();
+;
+/* === スタート画面：本家Gemini完全再現のあいさつレスポンス（生成中も完了後もGeminiデザイン） === */
+(function(){
+  if(!document.getElementById('gm-greet-css')){
+    const st=document.createElement('style');
+    st.id='gm-greet-css';
+    st.textContent=
+      '.gm-reply-card{width:min(92vw,390px);box-sizing:border-box;display:flex;align-items:flex-start;gap:12px;padding:13px 16px;border-radius:20px;background:rgba(30,31,32,.78);border:1px solid rgba(255,255,255,.09);box-shadow:0 10px 28px rgba(0,0,0,.38);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);text-align:left;font-family:"Google Sans",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif!important}'
+      +'.gm-reply-icon{flex:none;width:22px;height:22px;margin-top:1px;display:flex;align-items:center;justify-content:center}'
+      +'.gm-reply-icon svg{width:22px;height:22px;display:block;transition:filter .35s ease,transform .35s ease}'
+      +'.gm-reply-icon.thinking svg{animation:gmStarSpin 1.6s linear infinite;filter:drop-shadow(0 0 7px rgba(155,114,203,.75))}'
+      +'.gm-reply-icon.done svg{animation:none;transform:scale(1);filter:drop-shadow(0 0 4px rgba(66,133,244,.38))}'
+      +'.gm-reply-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}'
+      +'.gm-reply-meta{font-size:12px;font-weight:500;color:#c4c7c5;letter-spacing:.01em}'
+      +'.gm-reply-text{font-size:14px;font-weight:400;line-height:1.6;color:#e3e3e3;letter-spacing:.01em;word-break:break-word;text-shadow:none!important}'
+      +'.gm-reply-bars{display:flex;flex-direction:column;gap:8px;padding-top:1px}'
+      +'.gm-reply-bar{height:10px;border-radius:999px;background:linear-gradient(90deg,rgba(44,54,78,.92) 0%,rgba(92,80,128,.95) 35%,rgba(128,96,150,.92) 50%,rgba(66,102,158,.92) 68%,rgba(44,54,78,.92) 100%);background-size:220% 100%;animation:gmBarShimmer 1.5s linear infinite}'
+      +'.gm-reply-bar.b1{width:88%}'
+      +'.gm-reply-bar.b2{width:64%;animation-delay:.16s}.gm-reply-bar.b3{width:42%;animation-delay:.32s}';
+    document.head.appendChild(st);
+  }
+
+  function starSvg(gid){
+    return '<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">'
+      +'<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">'
+      +'<stop offset="0%" stop-color="#4285f4"/><stop offset="52%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/>'
+      +'</linearGradient></defs>'
+      +'<path d="M14 2C14.8 9.2 18.8 13.2 26 14C18.8 14.8 14.8 18.8 14 26C13.2 18.8 9.2 14.8 2 14C9.2 13.2 13.2 9.2 14 2Z" fill="url(#'+gid+')"/>'
+      +'</svg>';
+  }
+
+  function getTimeGreeting(h){
+    if(h>=23||h<5)return '今晩は夜更かしですか？';
+    if(h<11)return 'おはようございます！';
+    if(h<17)return 'こんにちは！';
+    return 'こんばんは！';
+  }
+  function getSeasonGreeting(now){
+    const m=now.getMonth()+1,d=now.getDate();
+    if(m===12&&d>=28)return 'よいお年を！';
+    if(m===1&&d<=3)return '明けましておめでとうございます！2028年も頑張りましょう！';
+    return '';
+  }
+  function fallbackWeatherLine(now){
+    const m=now.getMonth()+1;
+    if(m===12||m===1||m===2)return '今日は寒いので体調には気をつけて下さいね。';
+    if(m===6||m===7)return '今日は天気が不安定ですね。体調にお気をつけて。';
+    if(m===8)return '今日は暑いので水分補給を忘れずに。';
+    return '今日は天気が良いですね！';
+  }
+  function weatherComment(code,temp){
+    if(temp!=null&&temp<=6)return '今日は寒いので体調には気をつけて下さいね。';
+    if(code>=95||((code>=51&&code<=67)||(code>=80&&code<=82)))return '今日は天気が不安定ですね。';
+    if((code>=71&&code<=77)||code===85||code===86)return '今日は雪の予報で寒いので体調には気をつけて下さいね。';
+    if(code<=2)return '今日は天気が良いですね！';
+    if(temp!=null&&temp>=28)return '今日は暑いので体調には気をつけて下さいね。';
+    return '今日は過ごしやすい天気ですね。';
+  }
+
+  async function initGreeting(){
+    const host=document.getElementById('dc-top-txt');
+    if(!host)return;
+    host.style.cssText='width:min(92vw,390px);min-height:66px;display:flex;align-items:center;justify-content:center;padding:0;background:none;border:none;text-shadow:none';
+    host.innerHTML='';
+
+    // 本家Geminiと同じ左スパークル＋右コンテンツのダークカード
+    const card=document.createElement('div');
+    card.className='gm-reply-card';
+
+    const icon=document.createElement('div');
+    icon.className='gm-reply-icon thinking';
+    icon.innerHTML=starSvg('gm-top-star');
+
+    const body=document.createElement('div');
+    body.className='gm-reply-body';
+
+    const meta=document.createElement('div');
+    meta.className='gm-reply-meta';
+    meta.textContent='考えています';
+
+    const bars=document.createElement('div');
+    bars.className='gm-reply-bars';
+    bars.innerHTML='<div class="gm-reply-bar b1"></div><div class="gm-reply-bar b2"></div><div class="gm-reply-bar b3"></div>';
+
+    const txt=document.createElement('div');
+    txt.className='gm-reply-text';
+    txt.style.display='none';
+
+    body.append(meta,bars,txt);
+    card.append(icon,body);
+    host.appendChild(card);
+
+    const now=new Date();
+    const g=getTimeGreeting(now.getHours());
+    const s=getSeasonGreeting(now);
+    const t0=performance.now();
+
+    let wLine=fallbackWeatherLine(now);
+    try{
+      const ctrl=new AbortController();
+      const tid=setTimeout(()=>ctrl.abort(),1800);
+      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&current=temperature_2m,weather_code&timezone=Asia%2FTokyo',{signal:ctrl.signal});
+      clearTimeout(tid);
+      if(resp.ok){
+        const data=await resp.json();
+        if(data&&data.current){
+          wLine=weatherComment(Number(data.current.weather_code),Number(data.current.temperature_2m));
+        }
+      }
+    }catch(e){}
+
+    // 少なくとも1秒間は「考えています」＋シマー棒を見せる
+    const waitLeft=Math.max(0,1000-(performance.now()-t0));
+    setTimeout(()=>{
+      const full=s?(g+' '+s):(g+' '+wLine);
+      meta.style.display='none';
+      bars.style.display='none';
+      txt.style.display='block';
+      const chars=Array.from(full);
+      const caret=document.createElement('span');
+      caret.className='ai-caret';
+      let i=0;
+      function step(){
+        if(i>=chars.length){
+          try{caret.remove()}catch(e){}
+          // 生成完了後もGeminiデザインを維持：スパークルを静かに左に残す
+          icon.classList.remove('thinking');
+          icon.classList.add('done');
+          return;
+        }
+        const ch=chars[i++];
+        const sp=document.createElement('span');
+        sp.className='ai-sc';
+        sp.textContent=ch;
+        txt.appendChild(sp);
+        txt.appendChild(caret);
+        let d=19;
+        if(ch==='。'||ch==='！'||ch==='？')d=85;
+        else if(ch==='、')d=45;
+        setTimeout(step,d);
+      }
+      step();
+    },waitLeft);
+  }
+
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initGreeting);
+  else initGreeting();
+})();
+;
+(function(){
+  const cv=document.getElementById('c');
+  const btn=document.getElementById('ingame-cmt-btn');
+
+  function fmtNow(){
+    const t=new Date();
+    const p=n=>String(n).padStart(2,'0');
+    return t.getFullYear()+'/'+p(t.getMonth()+1)+'/'+p(t.getDate())+'/'+p(t.getHours())+':'+p(t.getMinutes())+'/'+p(t.getSeconds());
+  }
+
+  function parseComments(arr){
+    const out=[];
+    (arr||[]).forEach(c=>{
+      const raw=String(c.body||'').replace(/\r\n/g,'\n');
+      if(raw.indexOf('<comment>')===-1)return;
+      const mTime=raw.match(/^time:\s*(.+)$/m);
+      const mName=raw.match(/^name:\s*(.+)$/m);
+      const idx=raw.indexOf('#:');
+      if(idx===-1)return;
+      const body=raw.slice(idx+2).trim();
+      if(!body)return;
+      out.push({
+        time:mTime?mTime[1].trim():(c.created_at?c.created_at.slice(0,19).replace('T',' '):''),
+        name:mName?mName[1].trim():'名無し',
+        body:body,
+        created:c.created_at||''
+      });
+    });
+    return out.reverse();
+  }
+
+  function fetchAllComments(){
+    const base='https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/issues/'+GH_ISSUE+'/comments?per_page=100&page=';
+    const rh={Accept:'application/vnd.github+json'};
+    let all=[];
+    const loop=p=>ghFetch(base+p,{headers:rh}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(arr=>{
+      if(!Array.isArray(arr))throw new Error('Invalid response');
+      all=all.concat(arr);
+      if(arr.length===100)return loop(p+1);
+      return all;
+    });
+    return loop(1);
+  }
+
+  function openIngameComments(){
+    if(document.getElementById('ingame-cmt-ov'))return;
+    const ov=document.createElement('div');
+    ov.id='ingame-cmt-ov';
+    const box=document.createElement('div');
+    box.className='ic-box gm-pop';
+
+    const head=document.createElement('div');head.className='ic-head';
+    const hL=document.createElement('div');
+    const title=document.createElement('div');title.className='ic-title';
+    title.innerHTML='<svg class="gm-load-star settled" viewBox="0 0 24 24" width="18" height="18" fill="url(#icG)"><defs><linearGradient id="icG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z"/></svg><span>ゲーム内コメント</span>';
+    const sub=document.createElement('div');sub.className='ic-sub';sub.textContent='GitHub 中継に接続中...';
+    hL.append(title,sub);
+    const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.className='ic-close';closeBtn.textContent='✕';
+    closeBtn.addEventListener('click',()=>ov.remove());
+    head.append(hL,closeBtn);
+
+    const body=document.createElement('div');body.className='ic-body';
+
+    const foot=document.createElement('div');foot.className='ic-foot';
+    const row1=document.createElement('div');row1.className='ic-row';
+    const nickIn=document.createElement('input');nickIn.type='text';nickIn.className='ic-nick';nickIn.maxLength=20;nickIn.placeholder='なまえ';
+    try{nickIn.value=localStorage.getItem('shizuku_nick')||''}catch(e){}
+    const statusMsg=document.createElement('span');statusMsg.style.cssText='font-size:11px;color:#9aa0a6;flex:1;text-align:right';
+    row1.append(nickIn,statusMsg);
+
+    const row2=document.createElement('div');row2.className='ic-row';
+    const txtIn=document.createElement('textarea');txtIn.className='ic-input';txtIn.maxLength=300;txtIn.placeholder='自由にコメントを書いてね…';
+    const sendBtn=document.createElement('button');sendBtn.type='button';sendBtn.className='ic-send';sendBtn.textContent='送信';
+    row2.append(txtIn,sendBtn);
+    foot.append(row1,row2);
+
+    box.append(head,body,foot);
+    ov.appendChild(box);
+    ov.addEventListener('click',e=>{if(e.target===ov)ov.remove()});
+    document.body.appendChild(ov);
+
+    function showLoader(){
+      sub.textContent='GitHub 中継に接続中...';
+      body.innerHTML='<div style="padding:18px 4px"><div class="gm-load-head"><svg class="gm-load-star" viewBox="0 0 24 24" width="20" height="20" fill="url(#icLdG)"><defs><linearGradient id="icLdG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z"/></svg><span class="gm-load-label">考えています</span></div><div class="gm-load-bars"><div class="gm-bar b1"></div><div class="gm-bar b2"></div><div class="gm-bar b3"></div></div><div class="gm-cmd-log"><div class="gm-cmd-line dim">&gt; relay.connect github/issues/'+GH_ISSUE+'/comments</div><div class="gm-cmd-line">&gt; filter --tag &lt;comment&gt;</div></div></div>';
+    }
+
+    function load(){
+      showLoader();
+      const t0=Date.now();
+      fetchAllComments().then(raw=>{
+        const items=parseComments(raw);
+        const wait=Math.max(0,700-(Date.now()-t0));
+        setTimeout(()=>{
+          if(!document.body.contains(ov))return;
+          body.innerHTML='';
+          sub.textContent=items.length+'件のコメント';
+          if(!items.length){
+            const em=document.createElement('div');em.className='ic-empty';em.textContent='まだコメントはありません。最初のひとことを書いてみましょう！';
+            body.appendChild(em);return;
+          }
+          items.forEach((it,i)=>{
+            const card=document.createElement('div');card.className='ic-card';
+            card.style.animationDelay=Math.min(i*45,360)+'ms';
+            const meta=document.createElement('div');meta.className='ic-meta';
+            const nm=document.createElement('span');nm.className='ic-name';nm.textContent=it.name;
+            const tm=document.createElement('span');tm.className='ic-time';tm.textContent=it.time;
+            meta.append(nm,tm);
+            const tx=document.createElement('div');tx.className='ic-text';tx.textContent=it.body;
+            card.append(meta,tx);
+            body.appendChild(card);
+          });
+        },wait);
+      }).catch(()=>{
+        if(!document.body.contains(ov))return;
+        sub.textContent='接続エラー';
+        body.innerHTML='<div class="ic-empty" style="color:#fca5a5">コメントを取得できませんでした（'+(err&&err.message?err.message:'通信エラー')+'）</div>';
+      });
+    }
+
+    sendBtn.addEventListener('click',()=>{
+      const msg=txtIn.value.trim();
+      const name=(nickIn.value||'').trim()||'名無し';
+      if(!msg){statusMsg.textContent='内容を入力してね';return}
+      sendBtn.disabled=true;statusMsg.textContent='送信中...';
+      const payload='<comment>\ntime:'+fmtNow()+'\nname:'+name+'\n#:'+msg;
+      ghFetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/issues/'+GH_ISSUE+'/comments',{
+        method:'POST',
+        headers:{Accept:'application/vnd.github+json','Content-Type':'application/json'},
+        body:JSON.stringify({body:payload})
+      }).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(()=>{
+        txtIn.value='';
+        statusMsg.textContent='送信しました！';
+        sendBtn.disabled=false;
+        load();
+      }).catch(()=>{
+        statusMsg.textContent='送信に失敗しました';
+        sendBtn.disabled=false;
+      });
+    });
+
+    load();
+  }
+
+  function placeCmt(){
+    const cmtOv=document.getElementById('ingame-cmt-ov');
+    const rv=document.getElementById('rate-view');
+    const show=(typeof st!=='undefined'&&st==='title'&&!setOpen&&!MANUAL_OPEN&&!NEWS_OPEN&&(!rv||rv.style.display!=='block')&&!cmtOv&&document.getElementById('tap-start')===null);
+    if(!show){btn.style.display='none';return}
+    const r=cv.getBoundingClientRect();
+    const _vw=(typeof VW!=='undefined'&&VW)?VW:398;
+    const _vh=(typeof VH!=='undefined'&&VH)?VH:224;
+    const _ox=(_vw-256)/2;
+    const sx=r.width/_vw, sy=r.height/_vh;
+    btn.style.display='block';
+    btn.style.left=(r.left+(_ox+150)*sx)+'px';
+    btn.style.top=(r.top+183*sy)+'px';
+    btn.style.width=(96*sx)+'px';
+    btn.style.height=(18*sy)+'px';
+  }
+
+  btn.addEventListener('click',openIngameComments);
+  setInterval(placeCmt,150);
 })();

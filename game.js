@@ -2566,7 +2566,8 @@ function clearResult(onClose){
       });
     };
     let aiStarted=false;
-    const runAiGeneration=async()=>{
+    let aiRequestPending=false;
+    const performAiGeneration=async()=>{
       if(closed)return;
       aiPts.textContent='採点中…';
       aistMarkWrap.className='aist-mark-wrap loading';
@@ -2584,7 +2585,12 @@ function clearResult(onClose){
       renderScoreHeader(ev);
       updateScrollInd();
       try{
-        const fresh=await aiEvalGenerateFreshTexts(ev,bat,kills,tl,sum);
+        let fresh,lastAiError;
+        for(let attempt=0;attempt<2&&!fresh;attempt++){
+          try{fresh=await aiEvalGenerateFreshTexts(ev,bat,kills,tl,sum);}
+          catch(err){lastAiError=err;if(attempt===0)await new Promise(resolve=>setTimeout(resolve,900));}
+        }
+        if(!fresh)throw lastAiError||new Error('AI generation failed');
         if(closed)return;
         if(fresh.rankLabel){
           aiKlbl.textContent=fresh.rankLabel+(ev.score100!=null?'（'+ev.score100+'点）':'');
@@ -2634,6 +2640,12 @@ function clearResult(onClose){
         aistBody.append(errMsg,retry);
         updateScrollInd();
       }
+    };
+    const runAiGeneration=async()=>{
+      if(closed||aiRequestPending)return;
+      aiRequestPending=true;
+      try{await performAiGeneration();}
+      finally{aiRequestPending=false;}
     };
     const triggerAiIfVisible=()=>{
       if(aiStarted||closed)return;
@@ -5417,14 +5429,15 @@ function draw(){
           }
 
           if(!window.__oreNet){
-            window.__oreNet={mbps:null,lbl:'計測中',col:'#cbd5e1',lastT:0,busy:false};
+            window.__oreNet={mbps:null,lbl:'計測中',col:'#cbd5e1',lastT:0,busy:false,source:'実測'};
             const _updFromConn=()=>{
               const _N=window.__oreNet;
               try{
-                if(!navigator.onLine){_N.mbps=0;_N.lbl='最悪（通信に支障が出る場合があります）';_N.col='#f87171';return;}
+                if(!navigator.onLine){_N.mbps=0;_N.lbl='オフライン';_N.col='#f87171';_N.source='実測';return;}
                 const _c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
                 if(_c&&typeof _c.downlink==='number'&&_c.downlink>0){
                   _N.mbps=_c.downlink;
+                  _N.source='推定';
                   if(_N.mbps>=10){_N.lbl='良好';_N.col='#4ade80';}
                   else if(_N.mbps>=3){_N.lbl='良い';_N.col='#a3e635';}
                   else if(_N.mbps>=0.5){_N.lbl='遅い';_N.col='#fbbf24';}
@@ -5441,35 +5454,36 @@ function draw(){
             }catch(e){}
           }
           const _N=window.__oreNet;
-          if(!_N.busy&&(Date.now()-_N.lastT>15000)){
+          if(!_N.busy&&(Date.now()-_N.lastT>30000)){
             _N.lastT=Date.now();_N.busy=true;
             (async()=>{
               try{
                 if(!navigator.onLine){
-                  _N.mbps=0;_N.lbl='最悪（通信に支障が出る場合があります）';_N.col='#f87171';return;
+                  _N.mbps=0;_N.lbl='オフライン';_N.col='#f87171';_N.source='実測';return;
                 }
                 const _c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
-                let _m=(_c&&typeof _c.downlink==='number'&&_c.downlink>0)?_c.downlink:null;
-                // 同一オリジンの軽量アセットがHTTP配信されている場合は実測も行う
+                let _m=null;
+                // 小さすぎるファイルは瞬間値が跳ねるため、約270KBの画像で実効速度を計測
                 if(location.protocol==='http:'||location.protocol==='https:'){
                   try{
                     const _t0=performance.now();
-                    const _res=await fetch('./assets/images/img-01.png?_='+Date.now(),{cache:'no-store'});
+                    const _ctl=new AbortController();
+                    const _timer=setTimeout(()=>_ctl.abort(),5000);
+                    let _res;
+                    try{_res=await fetch('./assets/images/img-03.png?_='+Date.now(),{cache:'no-store',signal:_ctl.signal});}
+                    finally{clearTimeout(_timer);}
                     if(_res.ok){
                       const _ab=await _res.arrayBuffer();
                       const _sec=Math.max(0.001,(performance.now()-_t0)/1000);
                       const _calc=(_ab.byteLength*8)/(_sec*1e6);
-                      if(Number.isFinite(_calc)&&_calc>0)_m=_m!==null?Math.max(_m,_calc):_calc;
+                      if(Number.isFinite(_calc)&&_calc>0){_m=_calc;_N.source='実測';}
                     }
                   }catch(e){}
                 }
-                if(_m===null&&_c&&typeof _c.effectiveType==='string'){
-                  if(_c.effectiveType==='4g')_m=12;
-                  else if(_c.effectiveType==='3g')_m=2.0;
-                  else if(_c.effectiveType==='2g')_m=0.25;
-                  else _m=0.1;
+                if(_m===null&&_c&&typeof _c.downlink==='number'&&_c.downlink>0){
+                  _m=_c.downlink;_N.source='推定';
                 }
-                if(_m===null)_m=navigator.onLine?10:0;
+                if(_m===null){_N.mbps=null;_N.lbl='計測不可';_N.col='#cbd5e1';_N.source='';return;}
                 _N.mbps=_m;
                 if(_m>=10){_N.lbl='良好';_N.col='#4ade80';}
                 else if(_m>=3){_N.lbl='良い';_N.col='#a3e635';}
@@ -5485,7 +5499,7 @@ function draw(){
           FONT_RAW=true;
           X.textAlign='left';
           X.font='600 6.5px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif';
-          const _netTxt='通信速度:'+_N.lbl+(_N.mbps!==null?' ('+_N.mbps.toFixed(1)+'Mbps)':'');
+          const _netTxt='通信速度:'+_N.lbl+(_N.mbps!==null?' ('+_N.mbps.toFixed(1)+'Mbps・'+(_N.source||'')+')':'');
           const _fpsTxt='FPS:'+_F.lbl+(!_F.err&&_F.fps>0?' ('+_F.fps+')':'');
           X.shadowColor='rgba(0,0,0,0.85)';X.shadowBlur=3;X.shadowOffsetY=1;
           X.fillStyle=_N.col;

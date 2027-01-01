@@ -7,9 +7,25 @@
   const ttl=document.getElementById('rate-title');
   const backBtn=document.getElementById('rate-back');
 
+  function _clearStaleBootOverlays(){
+    try{
+      const pt=document.getElementById('pre-tap-ov');
+      if(pt&&(pt.classList.contains('hide')||window.__orePreTapped)){pt.style.pointerEvents='none';pt.remove();}
+      const ts=document.getElementById('tap-start');
+      if(ts&&ts.classList.contains('fc-out')){ts.style.pointerEvents='none';}
+      const sp=document.getElementById('fc-logo-splash');
+      if(sp&&!sp.classList.contains('show')){sp.style.pointerEvents='none';}
+      const cr=document.getElementById('fc-credits');
+      if(cr&&!cr.classList.contains('show')){cr.style.pointerEvents='none';}
+    }catch(e){}
+  }
   function place(){
+    if(typeof st!=='undefined'&&st==='title')_clearStaleBootOverlays();
     const cmtOv=document.getElementById('ingame-cmt-ov');
-    const show=(typeof st!=='undefined'&&st==='title'&&!setOpen&&!MANUAL_OPEN&&!NEWS_OPEN&&view.style.display!=='block'&&!cmtOv&&document.getElementById('tap-start')===null);
+    const sumOv=document.getElementById('rate-sum-ov');
+    const ts=document.getElementById('tap-start');
+    const tsGone=!ts||ts.classList.contains('fc-out');
+    const show=(typeof st!=='undefined'&&st==='title'&&!setOpen&&!MANUAL_OPEN&&!NEWS_OPEN&&view.style.display!=='block'&&!cmtOv&&!sumOv&&tsGone);
     if(!show){btn.style.display='none';return}
     const r=cv.getBoundingClientRect();
     const _vw=(typeof VW!=='undefined'&&VW)?VW:LW;
@@ -17,12 +33,16 @@
     const _ox=(_vw-256)/2;
     const sx=r.width/_vw, sy=r.height/_vh;
     btn.style.display='block';
+    btn.style.zIndex='9200';
+    btn.style.pointerEvents='auto';
     btn.style.left=(r.left+(_ox+150)*sx)+'px';
-    btn.style.top=(r.top+156*sy)+'px';
+    btn.style.top=(r.top+140*sy)+'px';
     btn.style.width=(96*sx)+'px';
-    btn.style.height=(24*sy)+'px';
-    btn.style.opacity='0';
-    btn.style.background='transparent';
+    btn.style.height=(20*sy)+'px';
+    btn.style.opacity='1';
+    btn.style.color='transparent';
+    btn.style.background='rgba(0,0,0,0.004)';
+    btn.style.touchAction='manipulation';
     btn.style.border='0';
     btn.style.padding='0';
     btn.style.cursor='pointer';
@@ -53,6 +73,16 @@
     });
   }
 
+  function fmtRowDate(iso){
+    if(!iso)return '';
+    const d=new Date(iso);
+    if(isNaN(d))return '';
+    const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(d);
+    const g=t=>(parts.find(x=>x.type===t)||{}).value||'';
+    return g('year')+'/'+g('month')+'/'+g('day')+'/'+g('weekday')+'/'+g('hour')+':'+g('minute')+'/'+g('second');
+  }
+  function mkHr(){const h=document.createElement('div');h.style.cssText='border-top:1px solid #888;margin:6px 0';return h}
+
   function renderList(){
     ttl.textContent='評価一覧（'+RT.items.length+'件）';
     list.innerHTML='';
@@ -82,15 +112,30 @@
     RT.items.slice().reverse().forEach(it=>{
       const row=document.createElement('div');
       row.style.cssText='border-bottom:1px solid #444;padding:8px 0';
-      const a=document.createElement('div');a.style.cssText='color:#ffd84a;font-weight:bold';a.textContent='☆'+it.s;
-      const b=document.createElement('div');b.style.cssText='margin-top:4px;white-space:pre-wrap;word-break:break-word';b.textContent=it.t||'（コメントなし）';
-      const c=document.createElement('div');c.style.cssText='font-size:11px;color:#888;margin-top:4px';c.textContent=it.d?new Date(it.d).toLocaleString('ja-JP'):'';
-      row.append(a,b,c);
+
+      const head=document.createElement('div');
+      head.style.cssText='font-weight:bold;color:#fff;word-break:break-all';
+      head.textContent=(it.n||'（名前なし）')+' ';
+      const stars=document.createElement('span');
+      stars.style.cssText='color:#ffd84a';
+      const sc=Math.max(0,Math.min(5,+it.s||0));
+      stars.textContent='★'.repeat(sc)+'☆'.repeat(5-sc);
+      head.appendChild(stars);
+
+      const body=document.createElement('div');
+      body.style.cssText='margin-top:2px;white-space:pre-wrap;word-break:break-word';
+      body.textContent=it.t||'詳細なし。';
+
+      const date=document.createElement('div');
+      date.style.cssText='font-size:12px;color:#aaa';
+      date.textContent=fmtRowDate(it.d);
+
+      row.append(head,mkHr(),body,mkHr(),date);
 
       ((/** @type {any} */ (window)).RT?.replies?.[it.id]||[]).forEach(rp=>{
         const q=document.createElement('div');
         q.style.cssText='margin:8px 0 0 12px;padding-left:8px;border-left:3px solid #4aa3ff;color:#bfe0ff;white-space:pre-wrap';
-        q.textContent=rp.t+'\n'+(rp.d?new Date(rp.d).toLocaleString('ja-JP'):'');
+        q.textContent=rp.t+'\n'+fmtRowDate(rp.d);
         row.appendChild(q);
       });
 
@@ -108,12 +153,24 @@
 
       list.appendChild(row);
     });
+    const bottomBack=document.createElement('button');
+    bottomBack.type='button';bottomBack.textContent='戻る';
+    bottomBack.style.cssText='font:bold 14px sans-serif;background:#000;color:#ffd84a;border:2px solid #ffd84a;padding:6px 12px;margin:12px 0';
+    bottomBack.addEventListener('click',()=>{view.style.display='none'});
+    list.appendChild(bottomBack);
+    try{if(RT.items.length&&typeof window.oreFetchSummaryBg==='function'&&(!window.__oreSum||window.__oreSum.state==='idle'||window.__oreSum.state==='err'))window.oreFetchSummaryBg(false);}catch(e){}
   }
 
-  btn.addEventListener('click',()=>{
+  function openRateView(){
     renderList();
     view.style.display='block';
-  });
+    view.style.zIndex='10025';
+  }
+  window.openRateView=openRateView;
+  function _trigRate(e){if(e){e.stopPropagation();if(e.cancelable&&e.type==='touchend')e.preventDefault();}const now=Date.now();if(window.__oreCardTapT&&now-window.__oreCardTapT<350)return;window.__oreCardTapT=now;openRateView();}
+  btn.addEventListener('pointerdown',_trigRate);
+  btn.addEventListener('touchend',_trigRate,{passive:false});
+  btn.addEventListener('click',_trigRate);
   backBtn.addEventListener('click',()=>{view.style.display='none'});
   setInterval(place,150);
 })();
@@ -705,6 +762,7 @@
   }
 
   async function initGreeting(){
+    if(window.__gmInlineGreetStarted)return;
     const host=document.getElementById('dc-top-txt');
     if(!host)return;
     host.style.cssText='width:min(92vw,390px);min-height:66px;display:flex;align-items:center;justify-content:center;padding:0;background:none;border:none;text-shadow:none';
@@ -744,7 +802,10 @@
 
     let wLine=fallbackWeatherLine(now);
     try{
-      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&daily=weather_code,temperature_2m_min,temperature_2m_max,snowfall_sum&forecast_days=2&timezone=Asia%2FTokyo');
+      const ac=typeof AbortController!=='undefined'?new AbortController():null;
+      const ft=ac?setTimeout(()=>ac.abort(),2500):null;
+      const resp=await fetch('https://api.open-meteo.com/v1/forecast?latitude=42.634&longitude=141.605&daily=weather_code,temperature_2m_min,temperature_2m_max,snowfall_sum&forecast_days=2&timezone=Asia%2FTokyo',ac?{signal:ac.signal}:undefined);
+      if(ft)clearTimeout(ft);
       if(resp.ok){
         const data=await resp.json();
         if(data&&data.daily&&Array.isArray(data.daily.weather_code)&&data.daily.weather_code.length>1){
@@ -937,8 +998,11 @@
 
   function placeCmt(){
     const cmtOv=document.getElementById('ingame-cmt-ov');
+    const sumOv=document.getElementById('rate-sum-ov');
     const rv=document.getElementById('rate-view');
-    const show=(typeof st!=='undefined'&&st==='title'&&!setOpen&&!MANUAL_OPEN&&!NEWS_OPEN&&(!rv||rv.style.display!=='block')&&!cmtOv&&document.getElementById('tap-start')===null);
+    const ts=document.getElementById('tap-start');
+    const tsGone=!ts||ts.classList.contains('fc-out');
+    const show=(typeof st!=='undefined'&&st==='title'&&!setOpen&&!MANUAL_OPEN&&!NEWS_OPEN&&(!rv||rv.style.display!=='block')&&!cmtOv&&!sumOv&&tsGone);
     if(!show){btn.style.display='none';return}
     const r=cv.getBoundingClientRect();
     const _vw=(typeof VW!=='undefined'&&VW)?VW:398;
@@ -946,12 +1010,273 @@
     const _ox=(_vw-256)/2;
     const sx=r.width/_vw, sy=r.height/_vh;
     btn.style.display='block';
+    btn.style.zIndex='9200';
+    btn.style.pointerEvents='auto';
+    btn.style.opacity='1';
+    btn.style.color='transparent';
+    btn.style.background='rgba(0,0,0,0.004)';
+    btn.style.touchAction='manipulation';
     btn.style.left=(r.left+(_ox+150)*sx)+'px';
-    btn.style.top=(r.top+183*sy)+'px';
+    btn.style.top=(r.top+202*sy)+'px';
     btn.style.width=(96*sx)+'px';
     btn.style.height=(18*sy)+'px';
   }
 
-  btn.addEventListener('click',openIngameComments);
+  window.openIngameComments=openIngameComments;
+  function _trigCmt(e){if(e){e.stopPropagation();if(e.cancelable&&e.type==='touchend')e.preventDefault();}const now=Date.now();if(window.__oreCardTapT&&now-window.__oreCardTapT<350)return;window.__oreCardTapT=now;openIngameComments();}
+  btn.addEventListener('pointerdown',_trigCmt);
+  btn.addEventListener('touchend',_trigCmt,{passive:false});
+  btn.addEventListener('click',_trigCmt);
   setInterval(placeCmt,150);
+})();
+
+/* === タイトル「✦ 評価要約」タップ判定 ＆ Geminiデザイン要約モーダル === */
+(function(){
+  const SUMMARY_RELAY_URL='https://script.google.com/macros/s/AKfycbza7N2M4GNitQDEyGpbf4qgX3tsbG1RfuQUhfq5wxORxK0PAlpXvg312O54z9HxSMpoJA/exec';
+  const cv=document.getElementById('c');
+  if(!cv)return;
+
+  let sbtn=document.getElementById('sum-btn');
+  if(!sbtn){
+    sbtn=document.createElement('button');
+    sbtn.id='sum-btn';
+    sbtn.type='button';
+    sbtn.setAttribute('aria-label','評価要約を開く');
+    sbtn.style.cssText='position:fixed;display:none;z-index:9200;opacity:1;color:transparent;background:rgba(0,0,0,0.004);border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent';
+    document.body.appendChild(sbtn);
+  }
+
+  function ensureStyle(){
+    if(document.getElementById('rate-sum-style'))return;
+    const st=document.createElement('style');
+    st.id='rate-sum-style';
+    st.textContent=
+      '#rate-sum-ov{position:fixed;inset:0;z-index:10030;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,8,18,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:"Noto Sans JP",system-ui,-apple-system,sans-serif}'
+      +'#rate-sum-card{width:min(94vw,430px);max-height:84vh;display:flex;flex-direction:column;border-radius:20px;overflow:hidden;background:linear-gradient(155deg,#131624 0%,#1c162c 60%,#191422 100%);border:1.2px solid transparent;background-clip:padding-box;position:relative;box-shadow:0 20px 54px rgba(0,0,0,.68);color:#e8eaed}'
+      +'#rate-sum-card::before{content:"";position:absolute;inset:0;border-radius:20px;padding:1.2px;background:linear-gradient(125deg,#4285f4,#9b72cb,#d96570);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}'
+      +'.rs-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 12px;border-bottom:1px solid rgba(168,199,250,.14);position:relative;z-index:1}'
+      +'.rs-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;letter-spacing:.03em}'
+      +'.rs-actions{display:flex;align-items:center;gap:8px}'
+      +'.rs-icon-btn{background:rgba(255,255,255,.08);color:#dbeafe;border:1px solid rgba(168,199,250,.22);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer}'
+      +'.rs-body{padding:14px 16px 18px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:12px;position:relative;z-index:1}'
+      +'.rs-summary{font-size:13.5px;line-height:1.68;color:#f1f5f9;background:rgba(255,255,255,.04);border:1px solid rgba(168,199,250,.15);border-radius:14px;padding:12px 13px;white-space:pre-wrap}'
+      +'.rs-sec{border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09)}'
+      +'.rs-sec-ttl{font-size:12px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px}'
+      +'.rs-sec.praise .rs-sec-ttl{color:#6ee7b7}'
+      +'.rs-sec.req .rs-sec-ttl{color:#93c5fd}'
+      +'.rs-sec.bug .rs-sec-ttl{color:#fca5a5}'
+      +'.rs-ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.6;color:#e2e8f0}'
+      +'.rs-ul li{margin:2px 0}'
+      +'.rs-meta{font-size:11px;color:#9aa0a6;text-align:right}'
+      +'.rs-err{font-size:12.5px;line-height:1.6;color:#fca5a5;background:rgba(248,113,113,.09);border:1px solid rgba(248,113,113,.32);border-radius:12px;padding:10px 12px;white-space:pre-wrap}';
+    document.head.appendChild(st);
+  }
+
+  // 中継への要約リクエスト（タイムアウト付き・応答を検証）
+  async function callSummaryRelay(reviews){
+    const ctl=new AbortController();
+    const timer=setTimeout(()=>ctl.abort(),60000);
+    let res,text;
+    try{
+      res=await fetch(SUMMARY_RELAY_URL,{
+        method:'POST',
+        headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({action:'summarizeRatings',reviews:reviews}),
+        signal:ctl.signal
+      });
+      text=await res.text();
+    }catch(e){
+      if(e&&e.name==='AbortError')throw new Error('中継の応答がタイムアウトしました（60秒）');
+      throw new Error('中継に接続できませんでした: '+(e&&e.message?e.message:e));
+    }finally{clearTimeout(timer)}
+    let data=null;
+    try{data=JSON.parse(text)}catch(e){
+      throw new Error('中継の応答がJSONではありません（デプロイ設定を確認）: '+String(text).replace(/\s+/g,' ').slice(0,100));
+    }
+    if(!data||typeof data!=='object')throw new Error('中継の応答が空です');
+    if(data.usage)window.__aiUsage=data.usage;
+    if(!data.ok)throw new Error(data.error||('要約に失敗しました（中継HTTP '+res.status+'）'));
+    return data;
+  }
+
+  function escHtml(s){
+    return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function getReviewsFromRT(){
+    try{
+      if(typeof RT!=='undefined'&&Array.isArray(RT.items)&&RT.items.length){
+        const repliesMap=(RT.replies&&typeof RT.replies==='object')?RT.replies:{};
+        return RT.items.slice().reverse().slice(0,50).map(it=>{
+          const s=(it&&it.s)?('☆'+it.s):'';
+          const body=String((it&&(it.t||it.text||it.body))||'').trim()||'（コメントなし）';
+          const reps=(it&&it.id&&Array.isArray(repliesMap[it.id]))?repliesMap[it.id]
+            .map(rp=>String((rp&&rp.t)||'').trim())
+            .filter(Boolean):[];
+          return (s?s+' ':'')+body+(reps.length?' / 返信: '+reps.join(' / '):'');
+        }).filter(Boolean);
+      }
+    }catch(e){}
+    return [];
+  }
+  async function waitForRT(){
+    if(typeof RT==='undefined')return [];
+    if(RT.busy&&RT.promise){
+      try{await RT.promise;}catch(e){}
+    }else if((!RT.state||RT.state==='err')&&typeof rtFetch==='function'){
+      try{await rtFetch();}catch(e){}
+    }
+    return getReviewsFromRT();
+  }
+
+  function openRatingSummary(){
+    ensureStyle();
+    try{if(typeof uiPlay==='function')uiPlay('menuopen')}catch(e){}
+    const old=document.getElementById('rate-sum-ov');
+    if(old)old.remove();
+
+    const ov=document.createElement('div');
+    ov.id='rate-sum-ov';
+    ov.addEventListener('pointerdown',e=>{e.stopPropagation();if(e.target===ov)close()});
+    ov.addEventListener('keydown',e=>e.stopPropagation());
+
+    const card=document.createElement('div');
+    card.id='rate-sum-card';
+
+    const head=document.createElement('div');
+    head.className='rs-head';
+    const title=document.createElement('div');
+    title.className='rs-title';
+    title.innerHTML='<svg class="gm-load-star settled" viewBox="0 0 24 24" width="18" height="18"><defs><linearGradient id="rsG" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4285f4"/><stop offset="52%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12.7 8.1 15.9 11.3 22 12C15.9 12.7 12.7 15.9 12 22C11.3 15.9 8.1 12.7 2 12C8.1 11.3 11.3 8.1 12 2Z" fill="url(#rsG)"/></svg><span>評価要約</span>';
+
+    const actions=document.createElement('div');
+    actions.className='rs-actions';
+    const reBtn=document.createElement('button');
+    reBtn.className='rs-icon-btn';reBtn.type='button';reBtn.textContent='更新';
+    const clBtn=document.createElement('button');
+    clBtn.className='rs-icon-btn';clBtn.type='button';clBtn.textContent='閉じる';
+    actions.append(reBtn,clBtn);
+    head.append(title,actions);
+
+    const body=document.createElement('div');
+    body.className='rs-body';
+    card.append(head,body);
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+
+    function close(){
+      try{if(typeof uiPlay==='function')uiPlay('menuclose')}catch(e){}
+      ov.remove();
+    }
+    clBtn.addEventListener('click',close);
+
+    function showLoading(msg){
+      body.innerHTML=
+        '<div style="padding:12px 2px">'
+        +'<div class="gm-load-head"><svg class="gm-load-star" viewBox="0 0 24 24" width="18" height="18"><defs><linearGradient id="rsGL" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4285f4"/><stop offset="52%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12.7 8.1 15.9 11.3 22 12C15.9 12.7 12.7 15.9 12 22C11.3 15.9 8.1 12.7 2 12C8.1 11.3 11.3 8.1 12 2Z" fill="url(#rsGL)"/></svg>'
+        +'<span style="font-size:13px;color:#c4c7c5">'+escHtml(msg||'Geminiで評価を要約しています…')+'</span></div>'
+        +'<div class="gm-load-bars" style="margin-top:12px"><div class="gm-load-bar b1"></div><div class="gm-load-bar b2"></div><div class="gm-load-bar b3"></div></div>'
+        +'</div>';
+    }
+
+    function renderSec(cls,label,arr){
+      if(!Array.isArray(arr)||!arr.length)return '';
+      return '<div class="rs-sec '+cls+'"><div class="rs-sec-ttl">'+escHtml(label)+'</div><ul class="rs-ul">'
+        +arr.map(x=>'<li>'+escHtml(x)+'</li>').join('')+'</ul></div>';
+    }
+
+    async function loadSummary(){
+      reBtn.disabled=true;
+      showLoading('評価コメントを読み込み中…');
+      try{
+        const reviews=await waitForRT();
+        if(!reviews.length){
+          throw new Error('★評価のデータがまだ取得できていません。少し待ってから再度お試しください。');
+        }
+        showLoading('★評価で取得した '+reviews.length+' 件をGeminiで要約しています…');
+        const data=await callSummaryRelay(reviews);
+        window.__oreSum={state:'ok',summary:String(data.summary||'').trim(),data:data,err:'',lastT:Date.now()};
+        let html='<div class="rs-summary">'+escHtml(data.summary||'要約結果がありません。')+'</div>';
+        html+=renderSec('praise','✦ 良い点・感想',data.praise);
+        html+=renderSec('req','✦ 主な要望',data.requests);
+        html+=renderSec('bug','✦ 主なバグ報告',data.bugs);
+        const dt=data.updatedAt?new Date(data.updatedAt).toLocaleString('ja-JP'):'';
+        html+='<div class="rs-meta">対象 '+(data.count||0)+' 件'+(dt?' ／ '+escHtml(dt):'')+'</div>';
+        body.innerHTML=html;
+      }catch(err){
+        body.innerHTML='<div class="rs-err">要約を取得できませんでした。\n'+escHtml(err&&err.message?err.message:err)+'</div>';
+      }finally{
+        reBtn.disabled=false;
+      }
+    }
+
+    reBtn.addEventListener('click',loadSummary);
+    loadSummary();
+  }
+
+  if(!window.__oreSum){window.__oreSum={state:'idle',summary:'',data:null,err:'',lastT:0};}
+  async function oreFetchSummaryBg(force){
+    const S=window.__oreSum;
+    if(S.state==='loading'&&Date.now()-(S.lastT||0)<90000)return;
+    if(!force&&S.state==='ok'&&(Date.now()-S.lastT<600000))return;
+    if(typeof RT==='undefined'||RT.busy||RT.state!=='ok')return;
+    const reviews=getReviewsFromRT();
+    if(!reviews.length){
+      S.state='none';S.summary='';S.err='';
+      return;
+    }
+    S.state='loading';
+    S.lastT=Date.now();
+    try{
+      const data=await callSummaryRelay(reviews);
+      S.data=data;
+      S.summary=String(data.summary||'').trim();
+      S.state='ok';
+      S.err='';
+      S.lastT=Date.now();
+    }catch(err){
+      S.state='err';
+      S.err=err&&err.message?err.message:String(err);
+      S.lastT=Date.now(); // 失敗から一定時間後に自動で再試行する
+    }
+  }
+  window.oreFetchSummaryBg=oreFetchSummaryBg;
+
+  function placeSum(){
+    const cmtOv=document.getElementById('ingame-cmt-ov');
+    const sumOv=document.getElementById('rate-sum-ov');
+    const rv=document.getElementById('rate-view');
+    const ts=document.getElementById('tap-start');
+    const tsGone=!ts||ts.classList.contains('fc-out');
+    const show=(typeof st!=='undefined'&&st==='title'&&!setOpen&&!MANUAL_OPEN&&!NEWS_OPEN&&(!rv||rv.style.display!=='block')&&!cmtOv&&!sumOv&&tsGone);
+    if(!show){sbtn.style.display='none';return}
+    const r=cv.getBoundingClientRect();
+    const _vw=(typeof VW!=='undefined'&&VW)?VW:398;
+    const _vh=(typeof VH!=='undefined'&&VH)?VH:224;
+    const _ox=(_vw-256)/2;
+    const sx=r.width/_vw, sy=r.height/_vh;
+    sbtn.style.display='block';
+    sbtn.style.zIndex='9200';
+    sbtn.style.pointerEvents='auto';
+    sbtn.style.left=(r.left+(_ox+150)*sx)+'px';
+    sbtn.style.top=(r.top+163*sy)+'px';
+    sbtn.style.width=(96*sx)+'px';
+    sbtn.style.height=(36*sy)+'px';
+  }
+
+  function _trigSum(e){if(e){e.stopPropagation();if(e.cancelable&&e.type==='touchend')e.preventDefault();}const now=Date.now();if(window.__oreCardTapT&&now-window.__oreCardTapT<350)return;window.__oreCardTapT=now;openRatingSummary();}
+  sbtn.addEventListener('pointerdown',_trigSum);
+  sbtn.addEventListener('touchend',_trigSum,{passive:false});
+  sbtn.addEventListener('click',_trigSum);
+  window.openRatingSummary=openRatingSummary;
+  // 要約を自動取得（描画ループに依存しない）：評価が揃っていて未取得・失敗済みなら取りに行く
+  function autoSummary(){
+    if(typeof RT==='undefined'||RT.busy||RT.state!=='ok'||!Array.isArray(RT.items)||!RT.items.length)return;
+    const S=window.__oreSum;
+    if(!S||S.state==='idle'||(S.state==='err'&&Date.now()-(S.lastT||0)>15000)){
+      if(typeof window.oreFetchSummaryBg==='function')window.oreFetchSummaryBg(false);
+    }
+  }
+  setInterval(autoSummary,2000);
+  setInterval(placeSum,150);
 })();

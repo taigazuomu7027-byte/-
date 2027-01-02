@@ -919,7 +919,7 @@
     const foot=document.createElement('div');foot.className='ic-foot';
     const row1=document.createElement('div');row1.className='ic-row';
     const nickIn=document.createElement('input');nickIn.type='text';nickIn.className='ic-nick';nickIn.maxLength=20;nickIn.placeholder='なまえ';
-    try{nickIn.value=localStorage.getItem('shizuku_nick')||''}catch(e){}
+    try{nickIn.value=localStorage.getItem('shizuku_nick')||(typeof window.getPalcadePlayerName==='function'?window.getPalcadePlayerName():'')||''}catch(e){}
     const statusMsg=document.createElement('span');statusMsg.style.cssText='font-size:11px;color:#9aa0a6;flex:1;text-align:right';
     row1.append(nickIn,statusMsg);
 

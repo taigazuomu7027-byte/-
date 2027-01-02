@@ -1,5 +1,5 @@
 const C=document.getElementById('c');let X=C.getContext('2d');
-let S=4;const AS=4;/* 元のドット絵の拡大率（表示サイズ用・固定） */const T=16,H=14,VH=224,VER='V21.9';/* ★更新ルール：HTMLを更新するたびに、このVERを+0.1する（V3.2→V3.3→V3.4…）。タイトル画面右下に表示される */let VW=398,NT=26,ratio='16:9',setOpen=0,W=190,GOAL=182;
+let S=4;const AS=4;/* 元のドット絵の拡大率（表示サイズ用・固定） */const T=16,H=14,VH=224,VER='V22.0';/* ★更新ルール：HTMLを更新するたびに、このVERを+0.1する（V3.2→V3.3→V3.4…）。タイトル画面右下に表示される */let VW=398,NT=26,ratio='16:9',setOpen=0,W=190,GOAL=182;
 const SPD=[.95,1.1,1.25,1.35],JMP=[1,1,1,1.08],CPU=['Core i5 6th Gen','Core i5 8th Gen','Core i7 8th Gen','Ryzen 9 9950X'];
 const PW=12,PH=30,CH=20,SW=176,SH=144,SCV=[100,200,400,500,800,1000,2000,4000,5000,8000],TL={1:400,2:300,3:360,4:360,5:360,6:360};
 const JF='"Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,sans-serif';
@@ -2713,6 +2713,26 @@ function popBox(title,w){
   return {ov:ov,box:box,body:body,close:close};
 }
 function cleanNick(t){return String(t||'').replace(/☆/g,'').trim()}
+function getPalcadePlayerName(sdk){
+  const s=sdk||window.__palcade||null;
+  const roomName=s?.roomStart?.players?.find(x=>x&&x.id===s?.player?.id)?.name;
+  return cleanNick(s?.player?.name||roomName);
+}
+window.getPalcadePlayerName=getPalcadePlayerName;
+async function resolvePalcadePlayerName(){
+  let sdk=window.__palcade||null;
+  if(!sdk&&window.__palcadeInit){try{sdk=await window.__palcadeInit}catch(e){}}
+  if(sdk)window.__palcade=sdk;
+  let palName=getPalcadePlayerName(sdk);
+  if(!palName&&sdk?.player?.id){
+    try{
+      const rows=await sdk?.gameservice?.scores?.top?.(100);
+      const own=Array.isArray(rows)?rows.find(x=>String(x?.userId)===String(sdk.player.id)):null;
+      if(own?.name)palName=cleanNick(String(own.name).replace(/\s*\(Guest\)$/i,''));
+    }catch(e){}
+  }
+  return {sdk,name:palName};
+}
 function updateAccountGreeting(){
   const el=document.getElementById('account-greeting');if(!el)return;
   const n=cleanNick(localStorage.getItem('shizuku_nick'));
@@ -2727,26 +2747,62 @@ function showNick(done){
   p.box.querySelector('button').style.display='none';
   p.body.innerHTML='<div id="gm-auth-loader"><svg class="gm-auth-star" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gmAuthG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4285f4"/><stop offset="50%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#d96570"/></linearGradient></defs><path d="M12 2C12 7.5 16.5 12 22 12C12 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z" fill="url(#gmAuthG)"/></svg><div class="gm-auth-loading-title">Gemini</div><div class="gm-auth-loading-copy">サインイン画面を準備しています</div><div class="gm-auth-loading-track"><i></i></div></div>';
   const authTrace=gmTraceAttach(p.body.querySelector('#gm-auth-loader'));
-  const authTraceSteps=['サインイン画面を展開しています','アカウント選択を準備しています','ニックネーム欄を準備しています'];
+  const authTraceSteps=['サインイン画面を展開しています','Palcadeのプレイヤー名を確認しています','アカウント選択を準備しています'];
   let authTraceIndex=0;gmTrace(authTraceSteps[authTraceIndex]);
   const authTraceTimer=setInterval(()=>{authTraceIndex=(authTraceIndex+1)%authTraceSteps.length;gmTrace(authTraceSteps[authTraceIndex])},850);
-  setTimeout(()=>{
+  const palPromise=resolvePalcadePlayerName();
+  setTimeout(async()=>{
     clearInterval(authTraceTimer);
     if(!p.ov.isConnected){if(authTrace)authTrace.remove();return}
+    const palInfo=await palPromise;
+    if(!p.ov.isConnected)return;
+    const palName=palInfo.name;
     const title=p.box.querySelector('.gm-sparkle')?.parentElement?.querySelector('span');
     if(title)title.textContent='サインイン';
+    function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
     function makeReply(message){
       const reply=document.createElement('div');reply.className='gm-auth-reply';
       const icon=document.createElement('span');icon.className='gm-auth-reply-star';icon.textContent='✦';
       const text=document.createElement('span');text.textContent=message;reply.append(icon,text);return reply;
     }
+    async function loginOrRegisterPalcade(btn,err,others){
+      err.textContent='';err.removeAttribute('data-error');
+      btn.disabled=true;others.forEach(b=>b.disabled=true);
+      const enable=()=>{btn.disabled=false;others.forEach(b=>b.disabled=false)};
+      err.textContent='GitHubのアカウントを確認しています…';
+      let sdk=palInfo.sdk||null;
+      try{if(!sdk)sdk=window.__palcade||(window.__palcadeInit?await window.__palcadeInit:null)}catch(e){}
+      if(!sdk?.gameservice?.save){err.textContent='Palcadeの保存領域に接続できませんでした。もう一度お試しください';enable();return}
+      window.__palcade=sdk;
+      try{if(RT.busy&&RT.promise)await RT.promise;else await rtFetch()}catch(e){}
+      if(RT.state==='err'){
+        err.textContent='GitHubのアカウントを取得できませんでした。通信を確認して、もう一度お試しください';enable();return;
+      }
+      const account=accFind(palName);
+      if(account){accRestore(account);finish();return}
+      const h=await hashPass(palName,'');
+      ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:accBody(palName,h,curProg())})})
+        .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+        .then(c=>{try{localStorage.setItem('shizuku_nick',palName);localStorage.setItem('shizuku_accid',String(c.id));localStorage.setItem('shizuku_acc_h',h);localStorage.setItem('shizuku_acc_last',JSON.stringify(curProg()))}catch(e){}RT.accounts.push({id:c.id,n:palName,h:h,prog:curProg()});finish()})
+        .catch(e=>{err.textContent='登録できませんでした（'+(e&&e.message?e.message:e)+'）';enable()});
+    }
     function showChoices(){
       p.body.innerHTML='';
-      p.body.appendChild(makeReply('新規登録かログインを選んでください。ログインするとGitHubに保存した進行状況を読み込みます。'));
+      const err=document.createElement('div');err.className='gm-auth-error';err.setAttribute('aria-live','assertive');
       const choices=document.createElement('div');choices.className='gm-auth-choice-row';
       const create=document.createElement('button');create.type='button';create.className='gm-auth-choice';create.textContent='新規';
       const login=document.createElement('button');login.type='button';login.className='gm-auth-choice';login.textContent='ログイン';
-      choices.append(create,login);p.body.appendChild(choices);
+      choices.append(create,login);
+      if(palName){
+        p.body.appendChild(makeReply('Palcadeの名前「'+palName+'」をそのまま使えます。登録済みのデータがあれば引き継ぎ、なければ新規登録します。'));
+        const palBtn=document.createElement('button');palBtn.type='button';palBtn.className='gm-auth-palcade';palBtn.textContent='「'+palName+'」ではじめる';
+        const hint=document.createElement('div');hint.className='gm-auth-hint';hint.textContent='別のニックネームを使う場合';
+        p.body.append(palBtn,err,hint,choices);
+        palBtn.addEventListener('click',()=>loginOrRegisterPalcade(palBtn,err,[create,login]));
+      }else{
+        p.body.appendChild(makeReply('新規登録かログインを選んでください。ログインするとGitHubに保存した進行状況を読み込みます。'));
+        p.body.append(choices,err);
+      }
       create.addEventListener('click',()=>showNickname('new'));
       login.addEventListener('click',()=>showNickname('login'));
     }
@@ -2759,7 +2815,6 @@ function showNick(done){
       const submit=document.createElement('button');submit.type='button';submit.textContent=mode==='new'?'登録してはじめる':'ログイン';submit.className='gm-auth-manual';
       const back=document.createElement('button');back.type='button';back.textContent='戻る';back.className='gm-auth-manual';row.append(submit,back);
       p.body.append(inp,row,err);back.addEventListener('click',showChoices);
-      function finish(){updateAccountGreeting();p.ov.remove();POP_OPEN=false;NEWS_OPEN=false;done()}
       async function continueWithNickname(){
         const n=cleanNick(inp.value);
         err.textContent='';err.removeAttribute('data-error');
@@ -3449,7 +3504,8 @@ function rtFetch(){
 }
 function ghPost(stars,cmt){
   if(!RELAY_URL||!GH_OWNER)return Promise.resolve(null);
-  return ghFetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/issues/'+GH_ISSUE+'/comments',{method:'POST',headers:{Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({body:'☆'+stars+' '+cmt+'\n※ゲームから転送'+(localStorage.getItem('shizuku_nick')?'\n[NAME]'+localStorage.getItem('shizuku_nick'):'')})}).then(r=>r.json()).then(c=>{try{const a=JSON.parse(localStorage.getItem('shizuku_mycids')||'[]');a.push(c.id);localStorage.setItem('shizuku_mycids',JSON.stringify(a))}catch(e){}return c.id}).catch(()=>null);
+  const nick=cleanNick(localStorage.getItem('shizuku_nick'))||getPalcadePlayerName();
+  return ghFetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/issues/'+GH_ISSUE+'/comments',{method:'POST',headers:{Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({body:'☆'+stars+' '+cmt+'\n※ゲームから転送'+(nick?'\n[NAME]'+nick:'')})}).then(r=>r.json()).then(c=>{try{const a=JSON.parse(localStorage.getItem('shizuku_mycids')||'[]');a.push(c.id);localStorage.setItem('shizuku_mycids',JSON.stringify(a))}catch(e){}return c.id}).catch(()=>null);
 }
 let SV_R=0;
 function svStar(n){SV_R=n;document.querySelectorAll('#sv-stars button').forEach(b=>b.classList.toggle('on',+b.dataset.n<=n));const e=document.getElementById('sv-err');if(e)e.textContent='';const q1=document.getElementById('gf-q1-card');if(q1)q1.classList.remove('has-err');}
@@ -6195,7 +6251,7 @@ function srvPost(body){
   return ghFetch(GH_API+'/'+GH_ISSUE+'/comments',{method:'POST',headers:ghHeaders(true),body:JSON.stringify({body:text})})
     .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(c=>{statInc('up');return [{id:c.id}]});
 }
-function getAuthor(){let a=localStorage.getItem('shizuku_author');if(!a){a=prompt('作者名（20文字まで）','')||'名無し';try{localStorage.setItem('shizuku_author',a)}catch(e){}}return a.slice(0,20)}
+function getAuthor(){let a=localStorage.getItem('shizuku_author')||cleanNick(localStorage.getItem('shizuku_nick'))||getPalcadePlayerName();if(!a){a=prompt('作者名（20文字まで）','')||'名無し';try{localStorage.setItem('shizuku_author',a)}catch(e){}}return a.slice(0,20)}
 async function uploadLevel(lv){
   if(!srvReady()){alert('サーバーが設定されていません');return false}
   if(!(lv.goal>=0)){alert('ゴールを置いてからアップロードしてください');return false}
@@ -6538,11 +6594,11 @@ try{dailyCheck()}catch(e){}
 })();
 
 /* ===== AIステージ作成（Geminiで生成。1人1日2回まで。サーバー側でも同じ上限を確認） ===== */
-const AI_GAME_GUIDE="【AIへの指示】\n- あなたの名前は「AIアシスタント」です。\n- 「しずく」はゲームの主人公の名前で、あなたではありません。しずくを名乗ったり、しずくのように話したりしないでください。\n- ユーザーの質問に、親しみやすく簡潔な日本語で答えてください。\n- 下のゲーム説明にないことは推測せず、わからないと伝えてください。\n\n【ゲーム概要】しずくの冒険：横スクロールのアクションゲーム。ステージ1から順に進み、マップで次のステージへ進む。\n【操作（パソコン）】←→ または A・D：移動 ／ ↑ または W：ジャンプ（長押しで大ジャンプ）／ ↓ または S：しゃがむ ／ Space または M：攻撃 ／ B：ダッシュ ／ Enter：スタート・決定 ／ Esc：設定を閉じる。\n【操作（スマホ）】左のスティックで移動、JUMPボタンでジャンプ、💧ボタンで攻撃、ENTERボタンで決定。\n【タイトル画面】上下キーで項目を選び、Enterで決定。項目は、ゲームスタート／AIステージ作成／MAKE A GAME（ステージを作る）／THE GAME I MADE（作ったゲームをプレイ）／今週のランキング／実績／SETTING。\n【設定（MENU）】画面右上の MENU ボタンで開く。画面の比率（16:9・8:7）、画面の表示（8bit・GBC風・16bit・32bit）、フォント、フィルター、操作方式（ジャイロスティック／ボタン）、コントローラーの位置、音量（BGM・効果音）、マップに戻る、タイトルに戻る、詳細設定（進行状況のリセット、アカウント削除）。\n【ステージを作る（エディタ）】タイトルの MAKE A GAME で開く。パレットからブロックや敵、ゴールを選び、マス目をタップ（ドラッグ）して置く。プレイで試せる。保存すると「作ったゲームをプレイ」の一覧に入る。アップロードすると「みんなのステージ」に公開される（ニックネームでのサインインが必要）。\n【ブロックの種類】地面（1）、ブロック（2）、ハテナボックス（3：コインが出る、4：CPUが出る、9：無敵が出る）、土管（5）、緑棒（a）、鉄ブロック（i）、コイン。\n【敵】ロボット掃除機（rb）、スライム（sl）、敵1（ar）、黒い敵（bk）、弓の敵（av：矢を飛ばす）。\n【アイテム】バッテリー（緑のバッテリー）：取るとバッテリーが1増える。30個で1UP（残機+1）。HP：点数5000ごとにHPが1増える。隠しブロックにもHP+1がある。\n【ゴール】ゴールに触れるとステージクリア。\n【サインイン】ニックネーム（1〜10文字）だけで新規登録。使用済みのニックネームは登録できない。ランキング、みんなのステージ、進行状況の保存に使う。\n【進行状況】自動で保存される。設定の詳細設定からリセットできる。\n【AIステージ作成】タイトルの「AIステージ作成」から開く。下の「送信」でAIと文章で話せる（アイデア出し、ゲームの質問など）。「すぐに作成」でテーマからステージを作る。作ったステージは「プレイ」で遊べ、「ゲームを保存」で作ったゲームの一覧に入る。他の人が作ったステージは表示されない。\n";
+const AI_GAME_GUIDE="【AIへの指示】\n- あなたの名前は「AIアシスタント」です。\n- 「しずく」はゲームの主人公の名前で、あなたではありません。しずくを名乗ったり、しずくのように話したりしないでください。\n- ユーザーの質問に、親しみやすく簡潔な日本語で答えてください。\n- 下のゲーム説明にないことは推測せず、わからないと伝えてください。\n\n【ゲーム概要】しずくの冒険：横スクロールのアクションゲーム。ステージ1から順に進み、マップで次のステージへ進む。\n【操作（パソコン）】←→ または A・D：移動 ／ ↑ または W：ジャンプ（長押しで大ジャンプ）／ ↓ または S：しゃがむ ／ Space または M：攻撃 ／ B：ダッシュ ／ Enter：スタート・決定 ／ Esc：設定を閉じる。\n【操作（スマホ）】左のスティックで移動、JUMPボタンでジャンプ、💧ボタンで攻撃、ENTERボタンで決定。\n【タイトル画面】上下キーで項目を選び、Enterで決定。項目は、ゲームスタート／AIステージ作成／MAKE A GAME（ステージを作る）／THE GAME I MADE（作ったゲームをプレイ）／今週のランキング／実績／SETTING。\n【設定（MENU）】画面右上の MENU ボタンで開く。画面の比率（16:9・8:7）、画面の表示（8bit・GBC風・16bit・32bit）、フォント、フィルター、操作方式（ジャイロスティック／ボタン）、コントローラーの位置、音量（BGM・効果音）、マップに戻る、タイトルに戻る、詳細設定（進行状況のリセット、アカウント削除）。\n【ステージを作る（エディタ）】タイトルの MAKE A GAME で開く。パレットからブロックや敵、ゴールを選び、マス目をタップ（ドラッグ）して置く。プレイで試せる。保存すると「作ったゲームをプレイ」の一覧に入る。アップロードすると「みんなのステージ」に公開される（ニックネームでのサインインが必要）。\n【ブロックの種類】地面（1）、ブロック（2）、ハテナボックス（3：コインが出る、4：CPUが出る、9：無敵が出る）、土管（5）、緑棒（a）、鉄ブロック（i）、コイン。\n【敵】ロボット掃除機（rb）、スライム（sl）、敵1（ar）、黒い敵（bk）、弓の敵（av：矢を飛ばす）。\n【アイテム】バッテリー（緑のバッテリー）：取るとバッテリーが1増える。30個で1UP（残機+1）。HP：点数5000ごとにHPが1増える。隠しブロックにもHP+1がある。\n【ゴール】ゴールに触れるとステージクリア。\n【サインイン】Palcade上のプレイヤー名をそのまま使って登録・ログインできる。別のニックネーム（1〜10文字）での新規登録・ログインも可能。ランキング、みんなのステージ、進行状況の保存に使う。\n【進行状況】自動で保存される。設定の詳細設定からリセットできる。\n【AIステージ作成】タイトルの「AIステージ作成」から開く。下の「送信」でAIと文章で話せる（アイデア出し、ゲームの質問など）。「すぐに作成」でテーマからステージを作る。作ったステージは「プレイ」で遊べ、「ゲームを保存」で作ったゲームの一覧に入る。他の人が作ったステージは表示されない。\n";
 const AI_RELAY_URL='https://script.google.com/macros/s/AKfycbyOKhkMpT0Q9a5u_i0_iXfkxdOnlIF6yzPyCBxGGn1axq2RiDIL2BIrTgPqo0hKq0vzYw/exec';
 const AI_DAILY_MAX=9999; /* 制作中のため回数制限オフ。本公開時は 2 に戻す */
 let AI_OPEN=false,AI_LV=null;
-function aiUserKey(){let k=localStorage.getItem('shizuku_nick');if(!k){k=localStorage.getItem('shizuku_aiuid');if(!k){k='g'+Math.random().toString(36).slice(2,10);try{localStorage.setItem('shizuku_aiuid',k)}catch(e){}}}return k}
+function aiUserKey(){let k=cleanNick(localStorage.getItem('shizuku_nick'))||getPalcadePlayerName();if(!k){k=localStorage.getItem('shizuku_aiuid');if(!k){k='g'+Math.random().toString(36).slice(2,10);try{localStorage.setItem('shizuku_aiuid',k)}catch(e){}}}return k}
 function aiTodayKey(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
 function aiUsedToday(){try{const o=JSON.parse(localStorage.getItem('shizuku_ai_use')||'{}');return o.day===aiTodayKey()?(o.n||0):0}catch(e){return 0}}
 function aiCountUp(){try{localStorage.setItem('shizuku_ai_use',JSON.stringify({day:aiTodayKey(),n:aiUsedToday()+1}))}catch(e){}}
